@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import Employer from "./employer.model.js";
 import type { IEmployer } from "./employer.interface.js";
+import { invalidateJobCache } from "../../utils/cache.js";
 
 export class EmployerRepository {
     async create(data: IEmployer): Promise<IEmployer> {
@@ -64,20 +65,23 @@ export class EmployerRepository {
         id: string,
         data: Partial<IEmployer>
     ): Promise<IEmployer | null> {
-        return Employer.findByIdAndUpdate(
-            id,
-            { $set: data },
-            {
-                new: true,
-                runValidators: true,
-            }
+        const employer = await Employer.findByIdAndUpdate(
+          id,
+          { $set: data },
+          {
+            new: true,
+            runValidators: true,
+          },
         )
-            .lean<IEmployer>()
-            .exec();
+          .lean<IEmployer>()
+          .exec();
+        await invalidateJobCache();
+        return employer;
     }
 
     async deleteById(id: string): Promise<boolean> {
         const result = await Employer.deleteOne({ _id: id }).exec();
+        await invalidateJobCache();
 
         return result.deletedCount === 1;
     }

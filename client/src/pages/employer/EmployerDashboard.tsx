@@ -49,6 +49,7 @@ export function EmployerDashboard() {
     }) => jobsService.updateStatus(id, status),
     onSuccess: () => {
       setError("");
+      void queryClient.invalidateQueries({ queryKey: ["job"] });
       return queryClient.invalidateQueries({ queryKey: ["jobs"] });
     },
     onError: (err: Error) => setError(err.message),

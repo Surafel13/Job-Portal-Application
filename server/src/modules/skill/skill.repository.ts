@@ -1,10 +1,12 @@
 import type { Types } from "mongoose";
 import Skill from "./skill.model.js";
 import type { ISkill } from "./skill.interface.js";
+import { invalidate, CacheNS } from "../../utils/cache.js";
 
 export class SkillRepository {
     async create(data: ISkill): Promise<ISkill> {
         const skill = await Skill.create(data);
+        await invalidate(CacheNS.skills);
         return skill.toObject();
     }
 
@@ -59,20 +61,23 @@ export class SkillRepository {
         id: string,
         data: Partial<ISkill>
     ): Promise<ISkill | null> {
-        return Skill.findByIdAndUpdate(
-            id,
-            { $set: data },
-            {
-                new: true,
-                runValidators: true,
-            }
+        const skill = await Skill.findByIdAndUpdate(
+          id,
+          { $set: data },
+          {
+            new: true,
+            runValidators: true,
+          },
         )
-            .lean<ISkill>()
-            .exec();
+          .lean<ISkill>()
+          .exec();
+        await invalidate(CacheNS.skills, CacheNS.jobs);
+        return skill;
     }
 
     async deleteById(id: string): Promise<boolean> {
         const result = await Skill.deleteOne({ _id: id }).exec();
+        await invalidate(CacheNS.skills, CacheNS.jobs);
 
         return result.deletedCount === 1;
     }

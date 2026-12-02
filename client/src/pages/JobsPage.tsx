@@ -1,8 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, type ReactNode } from "react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { JobCard } from "../components/jobs/JobCard";
 import { Button } from "../components/ui/Button";
+import { DebouncedInput } from "../components/ui/DebouncedInput";
 import { EmptyState, ErrorState, Spinner } from "../components/ui/States";
 import {
   catalogService,
@@ -12,7 +18,11 @@ import {
 import { queryKeys } from "../lib/queryKeys";
 import { useAuthStore } from "../store/authStore";
 import type { EmploymentType, ExperienceLevel, Job } from "../types/models";
-import { isRemote } from "../lib/job";
+import { isRemote, isUrgent } from "../lib/job";
+
+const JOBS_STALE_MS = 60_000;
+const JOBS_GC_MS = 5 * 60_000;
+const PAGE_SIZE = 20;
 
 const types: EmploymentType[] = [
   "full-time",
@@ -23,6 +33,13 @@ const types: EmploymentType[] = [
 ];
 
 const levels: ExperienceLevel[] = ["entry", "junior", "mid", "senior", "lead"];
+
+const sortOptions = [
+  { value: "", label: "Newest" },
+  { value: "popular", label: "Most viewed" },
+  { value: "salary_desc", label: "Highest salary" },
+  { value: "oldest", label: "Oldest" },
+];
 
 type JobsTab = "all" | "recommended" | "remote" | "urgent";
 
@@ -37,66 +54,104 @@ export function JobsPage() {
   const categoryId = params.get("categoryId") ?? "";
   const experienceLevel = params.get("experienceLevel") ?? "";
   const workMode = params.get("workMode") ?? "";
+  const sort = params.get("sort") ?? "";
   const page = Number(params.get("page") ?? 1);
   const semantic = params.get("semantic") === "1";
   const tab = (params.get("tab") as JobsTab) || "all";
+  const effectiveWorkMode = tab === "remote" ? "remote" : workMode;
 
-  const setFilter = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== "page") next.delete("page");
-    setParams(next);
-  };
+  // Functional updates: a debounced commit never clobbers a newer filter change.
+  const setFilter = (key: string, value: string) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      if (key !== "page") next.delete("page");
+      return next;
+    });
 
-  const setTab = (nextTab: JobsTab) => {
-    const next = new URLSearchParams(params);
-    if (nextTab === "all") next.delete("tab");
-    else next.set("tab", nextTab);
-    next.delete("page");
-    setParams(next);
-  };
+  const setTab = (nextTab: JobsTab) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextTab === "all") next.delete("tab");
+      else next.set("tab", nextTab);
+      next.delete("page");
+      return next;
+    });
 
   const clearAll = () => setParams({});
 
   const categories = useQuery({
     queryKey: queryKeys.categories,
     queryFn: () => catalogService.categories().then((r) => r.data ?? []),
+    staleTime: 10 * 60_000,
   });
 
-  const search = useQuery({
-    queryKey: queryKeys.jobs({
+  const filters = useMemo(
+    () => ({
       keyword,
       location,
       employmentType,
       categoryId,
-      page,
+      experienceLevel,
+      workMode: effectiveWorkMode,
+      sort,
       semantic,
     }),
-    queryFn: async () => {
-      if (semantic && keyword.length >= 2) {
+    [
+      keyword,
+      location,
+      employmentType,
+      categoryId,
+      experienceLevel,
+      effectiveWorkMode,
+      sort,
+      semantic,
+    ],
+  );
+
+  const fetchPage = useCallback(
+    async (p: number) => {
+      if (filters.semantic && filters.keyword.length >= 2) {
         const res = await jobsService.semanticSearch({
-          q: keyword,
-          location: location || undefined,
-          page,
-          limit: 20,
+          q: filters.keyword,
+          location: filters.location || undefined,
+          employmentType: filters.employmentType || undefined,
+          categoryId: filters.categoryId || undefined,
+          page: p,
+          limit: PAGE_SIZE,
         });
         return { jobs: res.data ?? [], meta: res.meta ?? {} };
       }
       return jobsService.search({
-        keyword: keyword || undefined,
-        location: location || undefined,
-        categoryId: categoryId || undefined,
-        page,
-        limit: 20,
+        keyword: filters.keyword || undefined,
+        location: filters.location || undefined,
+        employmentType: filters.employmentType || undefined,
+        categoryId: filters.categoryId || undefined,
+        experienceLevel: filters.experienceLevel || undefined,
+        workMode: filters.workMode || undefined,
+        sort: filters.sort || undefined,
+        page: p,
+        limit: PAGE_SIZE,
       });
     },
+    [filters],
+  );
+
+  // Identical keys are deduplicated by React Query; previous page stays visible.
+  const search = useQuery({
+    queryKey: queryKeys.jobs({ ...filters, page }),
+    queryFn: () => fetchPage(page),
+    staleTime: JOBS_STALE_MS,
+    gcTime: JOBS_GC_MS,
+    placeholderData: keepPreviousData,
   });
 
   const recommendations = useQuery({
     queryKey: queryKeys.recommendations,
     enabled: user?.role === "worker",
     queryFn: () => jobsService.recommendations().then((r) => r.data),
+    staleTime: 5 * 60_000,
   });
 
   const saved = useQuery({
@@ -120,8 +175,10 @@ export function JobsPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.savedJobs }),
   });
 
-  const recommendedIds = new Set(
-    recommendations.data?.recommendedJobs.map((item) => item.jobId) ?? [],
+  const recommendedIds = useMemo(
+    () =>
+      new Set(recommendations.data?.recommendedJobs.map((i) => i.jobId) ?? []),
+    [recommendations.data],
   );
   const savedIds = new Set(
     (saved.data ?? []).map((item) =>
@@ -129,64 +186,30 @@ export function JobsPage() {
     ),
   );
 
-  const jobs = useMemo(() => {
-    return (search.data?.jobs ?? []).filter((job) => {
-      if (employmentType && job.employmentType !== employmentType) return false;
-      if (experienceLevel && job.experienceLevel !== experienceLevel)
-        return false;
-
-      if (categoryId) {
-        const id =
-          typeof job.categoryId === "string"
-            ? job.categoryId
-            : job.categoryId._id;
-        if (id !== categoryId) return false;
-      }
-
-      if (workMode === "remote" && !isRemote(job)) return false;
-      if (workMode === "onsite" && isRemote(job)) return false;
-
-      if (
-        location &&
-        !job.location.toLowerCase().includes(location.toLowerCase())
-      ) {
-        return false;
-      }
-
-      if (
-        keyword &&
-        !semantic &&
-        !`${job.title} ${job.description}`
-          .toLowerCase()
-          .includes(keyword.toLowerCase())
-      ) {
-        return false;
-      }
-
-      // Tab filters (client-side)
-      if (tab === "recommended" && !recommendedIds.has(job._id)) return false;
-      if (tab === "remote" && !isRemote(job)) return false;
-      if (tab === "urgent") {
-        const urgent =
-          (job as Job & { isUrgent?: boolean; urgent?: boolean }).isUrgent ||
-          (job as Job & { isUrgent?: boolean; urgent?: boolean }).urgent;
-        if (!urgent) return false;
-      }
-
-      return true;
-    });
-  }, [
-    search.data?.jobs,
-    employmentType,
-    experienceLevel,
-    categoryId,
-    workMode,
-    location,
-    keyword,
-    semantic,
-    tab,
-    recommendedIds,
-  ]);
+  // Server applies all filters and sort. Only per-user tabs (and semantic mode,
+  // which doesn't support these filters) are narrowed client-side.
+  const jobs = useMemo(
+    () =>
+      (search.data?.jobs ?? []).filter((job) => {
+        if (semantic) {
+          if (experienceLevel && job.experienceLevel !== experienceLevel)
+            return false;
+          if (workMode === "remote" && !isRemote(job)) return false;
+          if (workMode === "onsite" && isRemote(job)) return false;
+        }
+        if (tab === "recommended" && !recommendedIds.has(job._id)) return false;
+        if (tab === "urgent" && !isUrgent(job)) return false;
+        return true;
+      }),
+    [
+      search.data?.jobs,
+      semantic,
+      experienceLevel,
+      workMode,
+      tab,
+      recommendedIds,
+    ],
+  );
 
   const total = Number(
     search.data?.meta && "total" in search.data.meta
@@ -194,11 +217,22 @@ export function JobsPage() {
       : jobs.length,
   );
 
-  const limit = 20;
+  const limit = PAGE_SIZE;
   const totalPages =
     search.data?.meta && "total" in search.data.meta
       ? Math.max(1, Math.ceil(Number(search.data.meta.total) / limit))
       : undefined;
+
+  // Warm the next page so "Next" is instant.
+  useEffect(() => {
+    if (totalPages && page < totalPages) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.jobs({ ...filters, page: page + 1 }),
+        queryFn: () => fetchPage(page + 1),
+        staleTime: JOBS_STALE_MS,
+      });
+    }
+  }, [page, totalPages, filters, fetchPage, queryClient]);
 
   const activeFilters = useMemo(() => {
     const chips: Array<{ key: string; label: string }> = [];
@@ -274,9 +308,9 @@ export function JobsPage() {
           </div>
 
           <FilterGroup label="Keyword">
-            <input
+            <DebouncedInput
               value={keyword}
-              onChange={(e) => setFilter("keyword", e.target.value)}
+              onCommit={(v) => setFilter("keyword", v)}
               className="w-full rounded-xl border border-line px-3 py-2 text-xs outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
               placeholder="Title or skill"
             />
@@ -319,9 +353,9 @@ export function JobsPage() {
           </FilterGroup>
 
           <FilterGroup label="Location">
-            <input
+            <DebouncedInput
               value={location}
-              onChange={(e) => setFilter("location", e.target.value)}
+              onCommit={(v) => setFilter("location", v)}
               className="mb-2 w-full rounded-xl border border-line px-3 py-2 text-xs outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
               placeholder="City or remote"
             />
@@ -394,6 +428,19 @@ export function JobsPage() {
                 : `${jobs.length.toLocaleString()} result${jobs.length === 1 ? "" : "s"}`}
               {page > 1 ? ` · Page ${page}` : null}
             </p>
+            <select
+              value={sort}
+              disabled={semantic}
+              onChange={(e) => setFilter("sort", e.target.value)}
+              aria-label="Sort jobs"
+              className="rounded-xl border border-line bg-white px-3 py-2 text-xs outline-none focus:border-brand-400"
+            >
+              {sortOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {search.isLoading ? <Spinner label="Finding jobs" /> : null}
@@ -407,7 +454,9 @@ export function JobsPage() {
 
           {!search.isLoading && !search.isError ? (
             <>
-              <div className="grid gap-4">
+              <div
+                className={`grid gap-4 transition-opacity ${search.isPlaceholderData ? "opacity-60" : ""}`}
+              >
                 {jobs.map((job: Job) => (
                   <JobCard
                     key={job._id}

@@ -3,7 +3,9 @@ import env from "./env.js";
 
 export const redisClient = createClient({
   url: env.REDIS_URL,
+  disableOfflineQueue: true,
   socket: {
+    connectTimeout: 2000,
     reconnectStrategy(retries) {
       return Math.min(retries * 500, 5000);
     },

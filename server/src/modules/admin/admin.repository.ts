@@ -3,6 +3,7 @@ import UserModel from "../user/user.model.js";
 import EmployerModel from "../employer/employer.model.js";
 import JobModel from "../job/job.model.js";
 import type { IPlatformStatistics } from "./admin.interface.js";
+import { invalidateJobCache } from "../../utils/cache.js";
 
 export class AdminRepository {
   async findUserById(userId: Types.ObjectId) {
@@ -34,26 +35,30 @@ export class AdminRepository {
     employerId: Types.ObjectId,
     verificationStatus: "pending" | "verified" | "rejected" | "suspended",
   ) {
-    return EmployerModel.findByIdAndUpdate(
+    const employer = await EmployerModel.findByIdAndUpdate(
       employerId,
       { $set: { verificationStatus } },
       { new: true, runValidators: true },
     )
       .lean()
       .exec();
+    await invalidateJobCache();
+    return employer;
   }
 
   async updateEmployerStatus(
     employerId: Types.ObjectId,
     verificationStatus: "pending" | "verified" | "rejected" | "suspended",
   ) {
-    return EmployerModel.findByIdAndUpdate(
+    const employer = await EmployerModel.findByIdAndUpdate(
       employerId,
       { $set: { verificationStatus } },
       { new: true, runValidators: true },
     )
       .lean()
       .exec();
+    await invalidateJobCache();
+    return employer;
   }
 
   async findJobById(jobId: Types.ObjectId) {
@@ -70,7 +75,7 @@ export class AdminRepository {
       | "expired"
       | "rejected",
   ) {
-    return JobModel.findByIdAndUpdate(
+    const job = await JobModel.findByIdAndUpdate(
       jobId,
       {
         $set: {
@@ -82,6 +87,8 @@ export class AdminRepository {
     )
       .lean()
       .exec();
+    await invalidateJobCache();
+    return job;
   }
 
   async getStatistics(): Promise<IPlatformStatistics> {
@@ -118,7 +125,7 @@ export class AdminRepository {
       JobModel.countDocuments({ status: "pending" }),
       JobModel.countDocuments({ status: "closed" }),
     ]);
-    
+
     return {
       totalUsers,
       totalWorkers,

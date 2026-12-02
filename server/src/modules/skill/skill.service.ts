@@ -1,5 +1,6 @@
 import { ApiError } from "../../utils/ApiError.js";
 import { getPagination } from "../../utils/pagination.js";
+import { cached, CacheNS, CacheTTL } from "../../utils/cache.js";
 import type { ISkill } from "./skill.interface.js";
 import SkillRepository from "./skill.repository.js";
 import type {
@@ -8,88 +9,92 @@ import type {
 } from "./skill.validation.js";
 
 export class SkillService {
-    constructor(
-        private readonly skillRepository: SkillRepository
-    ) {}
+  constructor(private readonly skillRepository: SkillRepository) {}
 
-    async createSkill(data: CreateSkillInput): Promise<ISkill> {
-        const existingName = await this.skillRepository.findByName(data.name);
+  async createSkill(data: CreateSkillInput): Promise<ISkill> {
+    const existingName = await this.skillRepository.findByName(data.name);
 
-        if (existingName) {
-            throw new ApiError(409, "Skill name already exists.");
-        }
-
-        const existingSlug = await this.skillRepository.findBySlug(data.slug);
-
-        if (existingSlug) {
-            throw new ApiError(409, "Skill slug already exists.");
-        }
-
-        return this.skillRepository.create({
-            ...data,
-            isActive: data.isActive ?? true,
-        });
+    if (existingName) {
+      throw new ApiError(409, "Skill name already exists.");
     }
 
-    async getSkillById(id: string): Promise<ISkill> {
-        const skill = await this.skillRepository.findById(id);
+    const existingSlug = await this.skillRepository.findBySlug(data.slug);
 
-        if (!skill) {
-            throw new ApiError(404, "Skill not found.");
-        }
-
-        return skill;
+    if (existingSlug) {
+      throw new ApiError(409, "Skill slug already exists.");
     }
 
-    async getAllSkills(page?: number, limit?: number) {
+    return this.skillRepository.create({
+      ...data,
+      isActive: data.isActive ?? true,
+    });
+  }
+
+  async getSkillById(id: string): Promise<ISkill> {
+    const skill = await this.skillRepository.findById(id);
+
+    if (!skill) {
+      throw new ApiError(404, "Skill not found.");
+    }
+
+    return skill;
+  }
+
+  async getAllSkills(page?: number, limit?: number) {
+    const { value } = await cached(
+      {
+        namespace: CacheNS.skills,
+        key: `list:${page ?? 1}:${limit ?? "d"}`,
+        ttl: CacheTTL.catalog,
+      },
+      async () => {
         const totalItems = await this.skillRepository.count();
         const pagination = getPagination({ page, limit }, totalItems);
         const skills = await this.skillRepository.findAll(
-            pagination.skip,
-            pagination.limit
+          pagination.skip,
+          pagination.limit,
         );
-
         return { skills, pagination };
+      },
+    );
+    return value;
+  }
+
+  async updateSkill(id: string, data: UpdateSkillInput): Promise<ISkill> {
+    const skill = await this.getSkillById(id);
+
+    if (data.name && data.name !== skill.name) {
+      const existingName = await this.skillRepository.findByName(data.name);
+
+      if (existingName) {
+        throw new ApiError(409, "Skill name already exists.");
+      }
     }
 
-    async updateSkill(
-        id: string,
-        data: UpdateSkillInput
-    ): Promise<ISkill> {
-        const skill = await this.getSkillById(id);
+    if (data.slug && data.slug !== skill.slug) {
+      const existingSlug = await this.skillRepository.findBySlug(data.slug);
 
-        if (data.name && data.name !== skill.name) {
-            const existingName = await this.skillRepository.findByName(data.name);
-
-            if (existingName) {
-                throw new ApiError(409, "Skill name already exists.");
-            }
-        }
-
-        if (data.slug && data.slug !== skill.slug) {
-            const existingSlug = await this.skillRepository.findBySlug(data.slug);
-
-            if (existingSlug) {
-                throw new ApiError(409, "Skill slug already exists.");
-            }
-        }
-
-        const updatedSkill = await this.skillRepository.updateById(id, data);
-
-        if (!updatedSkill) {
-            throw new ApiError(404, "Skill not found.");
-        }
-
-        return updatedSkill;
+      if (existingSlug) {
+        throw new ApiError(409, "Skill slug already exists.");
+      }
     }
 
-    async deleteSkill(id: string): Promise<void> {
-        const deleted = await this.skillRepository.deleteById(id);
+    const updatedSkill = await this.skillRepository.updateById(id, data);
 
-        if (!deleted) {
-            throw new ApiError(404, "Skill not found.");
-        }
+    if (!updatedSkill) {
+      throw new ApiError(404, "Skill not found.");
     }
+
+    return updatedSkill;
+  }
+
+  async deleteSkill(id: string): Promise<void> {
+    const deleted = await this.skillRepository.deleteById(id);
+
+    if (!deleted) {
+      throw new ApiError(404, "Skill not found.");
+    }
+  }
 }
 
 export const skillService = new SkillService(new SkillRepository());

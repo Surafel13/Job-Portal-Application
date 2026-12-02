@@ -5,56 +5,54 @@ import searchService from "./search.service.js";
 import { searchJobsSchema } from "./search.validation.js";
 
 class SearchController {
-    searchJobs = asyncHandler(
-        async (req: Request, res: Response) => {
-            const result = searchJobsSchema.safeParse(
-                req.query
-            );
+  searchJobs = asyncHandler(async (req: Request, res: Response) => {
+    const result = searchJobsSchema.safeParse(req.query);
 
-            if (!result.success) {
-                throw result.error;
-            }
+    if (!result.success) {
+      throw result.error;
+    }
 
-            const {
-                keyword,
-                location,
-                employmentType,
-                categoryId,
-                skillIds,
-                page,
-                limit,
-            } = result.data;
+    const {
+      keyword,
+      location,
+      employmentType,
+      categoryId,
+      skillIds,
+      experienceLevel,
+      workMode,
+      sort,
+      page,
+      limit,
+    } = result.data;
 
-            const skillIdList =
-                typeof skillIds === "string"
-                    ? skillIds.split(",").filter(Boolean)
-                    : undefined;
+    const skillIdList =
+      typeof skillIds === "string"
+        ? skillIds.split(",").filter(Boolean)
+        : undefined;
 
-            const searchResult =
-                await searchService.searchJobs(
-                    {
-                        keyword,
-                        location,
-                        employmentType,
-                        categoryId,
-                        skillIds: skillIdList,
-                    },
-                    {
-                        page,
-                        limit,
-                    }
-                );
-
-            sendResponse(
-                res,
-                200,
-                "Jobs retrieved successfully",
-                searchResult.jobs,
-                searchResult.meta
-            );
-        }
+    const searchResult = await searchService.searchJobs(
+      {
+        keyword,
+        location,
+        employmentType,
+        categoryId,
+        skillIds: skillIdList,
+        experienceLevel,
+        workMode,
+        sort,
+      },
+      { page, limit },
     );
 
+    res.setHeader("X-Cache", searchResult.cache);
+    sendResponse(
+      res,
+      200,
+      "Jobs retrieved successfully",
+      searchResult.jobs,
+      searchResult.meta,
+    );
+  });
 }
 
 export default new SearchController();

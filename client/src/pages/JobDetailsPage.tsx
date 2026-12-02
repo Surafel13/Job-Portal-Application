@@ -70,6 +70,7 @@ export function JobDetailsPage() {
     queryKey: queryKeys.job(id),
     enabled: Boolean(id),
     queryFn: () => jobsService.getById(id).then((r) => r.data),
+    staleTime: 60_000,
   });
 
   useEffect(() => {

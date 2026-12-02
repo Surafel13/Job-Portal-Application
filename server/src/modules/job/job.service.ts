@@ -6,6 +6,12 @@ import { CategoryRepository } from "../category/category.repository.js";
 import SkillRepository from "../skill/skill.repository.js";
 import embeddingService from "../ai/embedding/embedding.service.js";
 import logger from "../../utils/logger.js";
+import {
+  cached,
+  CacheNS,
+  CacheTTL,
+  invalidateJobCache,
+} from "../../utils/cache.js";
 import type { IJob, JobStatus } from "./job.interface.js";
 import type { CreateJobInput, UpdateJobInput } from "./job.validation.js";
 
@@ -171,13 +177,21 @@ export class JobService {
   }
 
   async getJobById(jobId: string): Promise<IJob> {
-    const job = await jobRepository.findById(jobId);
-
-    if (!job) {
-      throw new ApiError(404, "Job not found.");
-    }
-
-    return job;
+    const { value } = await cached(
+      {
+        namespace: CacheNS.jobs,
+        key: `detail:${jobId}`,
+        ttl: CacheTTL.jobDetail,
+      },
+      async () => {
+        const job = await jobRepository.findById(jobId);
+        if (!job) {
+          throw new ApiError(404, "Job not found.");
+        }
+        return job;
+      },
+    );
+    return value;
   }
 
   async getJobsByCompany(companyId: Types.ObjectId): Promise<IJob[]> {
@@ -204,7 +218,7 @@ export class JobService {
     return jobRepository.findByStatus(status);
   }
 
-  async     updateJob(jobId: string, data: UpdateJobInput): Promise<IJob> {
+  async updateJob(jobId: string, data: UpdateJobInput): Promise<IJob> {
     if (data.deadline && data.deadline <= new Date()) {
       throw new ApiError(400, "Job deadline must be in the future.");
     }
@@ -405,6 +419,8 @@ export class JobService {
           job._id?.toString() ?? "unknown"
         }: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
       );
+    } finally {
+      await invalidateJobCache();
     }
   }
 }

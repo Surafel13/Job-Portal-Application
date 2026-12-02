@@ -41,7 +41,9 @@ export const jobsService = {
     })),
 
   semanticSearch: (params: Record<string, unknown>) =>
-    request<Job[]>("get", "/semantic-search/jobs", { params }),
+    request<Array<{ job: Job }>>("get", "/semantic-search/jobs", {
+      params,
+    }).then((res) => ({ ...res, data: (res.data ?? []).map((r) => r.job) })),
 
   getById: (id: string) => request<Job>("get", `/jobs/${id}`),
 

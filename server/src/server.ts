@@ -11,7 +11,11 @@ import { initSocketServer } from "./socket/socket.server.js";
 const startServer = async (): Promise<void> => {
   try {
     await connectDatabase();
-    await redisClient.connect();
+        redisClient
+          .connect()
+          .catch((error) =>
+            console.error("Redis initial connect failed:", error.message),
+          );
 
     const server = http.createServer(app);
     initSocketServer(server);

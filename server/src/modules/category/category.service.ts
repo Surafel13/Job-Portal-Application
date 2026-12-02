@@ -1,131 +1,117 @@
 import { ApiError } from "../../utils/ApiError.js";
 import { getPagination } from "../../utils/pagination.js";
+import { cached, CacheNS, CacheTTL } from "../../utils/cache.js";
 import type { ICategory } from "./category.interface.js";
 import { CategoryRepository } from "./category.repository.js";
 
 export class CategoryService {
-    constructor(
-        private readonly categoryRepository: CategoryRepository
-    ) {}
+  constructor(private readonly categoryRepository: CategoryRepository) {}
 
-    async create(data: ICategory): Promise<ICategory> {
-        const existingName =
-            await this.categoryRepository.findByName(data.name);
+  async create(data: ICategory): Promise<ICategory> {
+    const existingName = await this.categoryRepository.findByName(data.name);
 
-        if (existingName) {
-            throw new ApiError(409, "Category name already exists.");
-        }
-
-        const existingSlug =
-            await this.categoryRepository.findBySlug(data.slug);
-
-        if (existingSlug) {
-            throw new ApiError(409, "Category slug already exists.");
-        }
-
-        return await this.categoryRepository.create(data);
+    if (existingName) {
+      throw new ApiError(409, "Category name already exists.");
     }
 
-    async getById(id: string): Promise<ICategory> {
-        const category = await this.categoryRepository.findById(id);
+    const existingSlug = await this.categoryRepository.findBySlug(data.slug);
 
-        if (!category) {
-            throw new ApiError(404, "Category not found.");
-        }
-
-        return category;
+    if (existingSlug) {
+      throw new ApiError(409, "Category slug already exists.");
     }
 
-    async getByName(name: string): Promise<ICategory> {
-        const category =
-            await this.categoryRepository.findByName(name);
+    return await this.categoryRepository.create(data);
+  }
 
-        if (!category) {
-            throw new ApiError(404, "Category not found.");
-        }
+  async getById(id: string): Promise<ICategory> {
+    const category = await this.categoryRepository.findById(id);
 
-        return category;
+    if (!category) {
+      throw new ApiError(404, "Category not found.");
     }
 
-    async getBySlug(slug: string): Promise<ICategory> {
-        const category =
-            await this.categoryRepository.findBySlug(slug);
+    return category;
+  }
 
-        if (!category) {
-            throw new ApiError(404, "Category not found.");
-        }
+  async getByName(name: string): Promise<ICategory> {
+    const category = await this.categoryRepository.findByName(name);
 
-        return category;
+    if (!category) {
+      throw new ApiError(404, "Category not found.");
     }
 
-    async getAll(page?: number, limit?: number) {
+    return category;
+  }
+
+  async getBySlug(slug: string): Promise<ICategory> {
+    const category = await this.categoryRepository.findBySlug(slug);
+
+    if (!category) {
+      throw new ApiError(404, "Category not found.");
+    }
+
+    return category;
+  }
+
+  async getAll(page?: number, limit?: number) {
+    const { value } = await cached(
+      {
+        namespace: CacheNS.categories,
+        key: `list:${page ?? 1}:${limit ?? "d"}`,
+        ttl: CacheTTL.catalog,
+      },
+      async () => {
         const totalItems = await this.categoryRepository.count();
-
-        const pagination = getPagination(
-            {
-                page,
-                limit,
-            },
-            totalItems
-        );
-
+        const pagination = getPagination({ page, limit }, totalItems);
         const categories = await this.categoryRepository.findAll(
-            pagination.skip,
-            pagination.limit
+          pagination.skip,
+          pagination.limit,
         );
+        return { categories, pagination };
+      },
+    );
+    return value;
+  }
 
-        return {
-            categories,
-            pagination,
-        };
+  async update(id: string, data: Partial<ICategory>): Promise<ICategory> {
+    const category = await this.categoryRepository.findById(id);
+
+    if (!category) {
+      throw new ApiError(404, "Category not found.");
     }
 
-    async update(
-        id: string,
-        data: Partial<ICategory>
-    ): Promise<ICategory> {
-        const category = await this.categoryRepository.findById(id);
+    if (data.name && data.name !== category.name) {
+      const existingName = await this.categoryRepository.findByName(data.name);
 
-        if (!category) {
-            throw new ApiError(404, "Category not found.");
-        }
-
-        if (data.name && data.name !== category.name) {
-            const existingName =
-                await this.categoryRepository.findByName(data.name);
-
-            if (existingName) {
-                throw new ApiError(409, "Category name already exists.");
-            }
-        }
-
-        if (data.slug && data.slug !== category.slug) {
-            const existingSlug =
-                await this.categoryRepository.findBySlug(data.slug);
-
-            if (existingSlug) {
-                throw new ApiError(409, "Category slug already exists.");
-            }
-        }
-
-        const updatedCategory =
-            await this.categoryRepository.updateById(id, data);
-
-        if (!updatedCategory) {
-            throw new ApiError(404, "Category not found.");
-        }
-
-        return updatedCategory;
+      if (existingName) {
+        throw new ApiError(409, "Category name already exists.");
+      }
     }
 
-    async delete(id: string): Promise<ICategory> {
-        const category =
-            await this.categoryRepository.deleteById(id);
+    if (data.slug && data.slug !== category.slug) {
+      const existingSlug = await this.categoryRepository.findBySlug(data.slug);
 
-        if (!category) {
-            throw new ApiError(404, "Category not found.");
-        }
-
-        return category;
+      if (existingSlug) {
+        throw new ApiError(409, "Category slug already exists.");
+      }
     }
+
+    const updatedCategory = await this.categoryRepository.updateById(id, data);
+
+    if (!updatedCategory) {
+      throw new ApiError(404, "Category not found.");
+    }
+
+    return updatedCategory;
+  }
+
+  async delete(id: string): Promise<ICategory> {
+    const category = await this.categoryRepository.deleteById(id);
+
+    if (!category) {
+      throw new ApiError(404, "Category not found.");
+    }
+
+    return category;
+  }
 }
