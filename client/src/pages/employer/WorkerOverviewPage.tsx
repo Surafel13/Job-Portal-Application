@@ -17,14 +17,17 @@ export function WorkerOverviewPage() {
   const worker = useQuery({
     queryKey: queryKeys.workerProfile(userId),
     enabled: Boolean(userId),
-    queryFn: () => workerService.byUserId(userId).then((response) => response.data),
+    queryFn: () =>
+      workerService.byUserId(userId).then((response) => response.data),
   });
   const categories = useQuery({
     queryKey: queryKeys.categories,
-    queryFn: () => catalogService.categories().then((response) => response.data ?? []),
+    queryFn: () =>
+      catalogService.categories().then((response) => response.data ?? []),
   });
 
-  if (user.isLoading || worker.isLoading || categories.isLoading) return <Spinner />;
+  if (user.isLoading || worker.isLoading || categories.isLoading)
+    return <Spinner />;
   if (user.isError || worker.isError || categories.isError) {
     return (
       <ErrorState
@@ -46,7 +49,9 @@ export function WorkerOverviewPage() {
   return (
     <div className="space-y-5">
       <Link to="/employer/applicants">
-        <Button variant="outline" size="sm">Back to applicants</Button>
+        <Button variant="outline" size="sm">
+          Back to applicants
+        </Button>
       </Link>
       {user.data && worker.data ? (
         <WorkerProfileOverview

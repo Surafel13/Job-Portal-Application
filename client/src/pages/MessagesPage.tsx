@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowUpRight,
   Briefcase,
   Check,
   CheckCheck,
+  ChevronUp,
+  Loader2,
   MessageSquare,
   Plus,
   Search,
   Send,
+  Sparkles,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -22,8 +26,8 @@ import { formatDate, formatTime, isSameDay, timeAgo, titleCase } from "../lib/fo
 import { queryKeys } from "../lib/queryKeys";
 import { conversationService } from "../services/conversation.service";
 import { useAuthStore } from "../store/authStore";
-import type { Conversation, Message, User } from "../types/models";
 import type { PaginationMeta } from "../types/api";
+import type { Conversation, Message, User } from "../types/models";
 
 export function MessagesPage() {
   const queryClient = useQueryClient();
@@ -58,6 +62,16 @@ export function MessagesPage() {
     const timer = window.setTimeout(() => setSearchFilter(searchInput.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!isNewChatModalOpen) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsNewChatModalOpen(false);
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isNewChatModalOpen]);
 
   const conversationsQuery = useQuery({
     queryKey: queryKeys.conversations(searchFilter ? { search: searchFilter } : {}),
@@ -311,16 +325,16 @@ export function MessagesPage() {
   });
 
   return (
-    <div className="relative flex h-[calc(100vh-8.5rem)] min-h-[550px] overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-line">
+    <div className="relative flex h-[calc(100vh-8.5rem)] min-h-[560px] overflow-hidden rounded-3xl bg-white shadow-md ring-1 ring-line/90">
       {/* SIDEBAR: CONVERSATIONS LIST */}
       <aside
         className={cn(
-          "flex w-full flex-col border-r border-line bg-surface/30 md:w-80 lg:w-96",
+          "flex w-full flex-col border-r border-line/80 bg-surface/35 md:w-80 lg:w-96",
           showMobileChat ? "hidden md:flex" : "flex",
         )}
       >
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between border-b border-line p-5">
+        <div className="flex items-center justify-between border-b border-line/80 bg-white/70 px-5 py-4 backdrop-blur-xs">
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-extrabold tracking-tight text-ink">Messages</h1>
             {conversationsQuery.data?.meta?.totalItems ? (
@@ -333,63 +347,71 @@ export function MessagesPage() {
             size="sm"
             variant="primary"
             onClick={() => setIsNewChatModalOpen(true)}
-            className="h-9 gap-1.5 px-3.5 text-xs shadow-sm"
+            className="h-9 gap-1.5 rounded-xl px-3.5 text-xs shadow-sm transition-transform active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" /> New Chat
           </Button>
         </div>
 
         {/* Search Input */}
-        <div className="border-b border-line p-4">
+        <div className="border-b border-line/70 px-4 py-3">
           <div className="relative">
-            <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               type="text"
               placeholder="Search conversations..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full rounded-2xl bg-white py-2 pl-10 pr-4 text-sm ring-1 ring-line shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full rounded-xl bg-white py-2.5 pr-9 pl-10 text-sm text-ink shadow-xs ring-1 ring-line/90 transition-all placeholder:text-muted/80 focus:ring-2 focus:ring-brand-500 focus:outline-none"
             />
             {searchInput ? (
               <button
+                type="button"
+                aria-label="Clear conversation search"
                 onClick={() => {
                   setSearchInput("");
                   setSearchFilter("");
                 }}
-                className="absolute right-3.5 top-3 text-muted hover:text-ink"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-muted transition-colors hover:bg-surface hover:text-ink"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             ) : null}
           </div>
         </div>
 
         {/* Conversations List */}
-        <div className="flex-1 overflow-y-auto scrollbar-thin">
+        <div className="scrollbar-thin flex-1 overflow-y-auto p-2.5">
           {conversationsQuery.isLoading ? (
             <div className="py-12">
               <Spinner label="Loading messages..." />
             </div>
           ) : conversationList.length === 0 ? (
-            <div className="p-8 text-center">
-              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 shadow-inner">
+            <div className="mx-2 my-6 rounded-2xl border border-line/70 bg-white/80 p-7 text-center shadow-xs">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
                 <MessageSquare className="h-6 w-6" />
               </div>
-              <p className="mt-4 font-bold text-ink">No conversations yet</p>
-              <p className="mt-1 text-xs text-muted leading-relaxed">
-                Connect with {currentUser?.role === "worker" ? "employers" : "candidates"} to discuss opportunities.
+              <p className="mt-4 text-sm font-bold text-ink">
+                {searchFilter ? "No matching chats" : "No conversations yet"}
               </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setIsNewChatModalOpen(true)}
-                className="mt-5 text-xs"
-              >
-                Start a Conversation
-              </Button>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {searchFilter
+                  ? "Try searching with a different name or keyword."
+                  : `Connect with ${currentUser?.role === "worker" ? "employers" : "candidates"} to discuss opportunities.`}
+              </p>
+              {!searchFilter ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsNewChatModalOpen(true)}
+                  className="mt-5 text-xs"
+                >
+                  Start a Conversation
+                </Button>
+              ) : null}
             </div>
           ) : (
-            <div className="divide-y divide-line/60">
+            <div className="space-y-1.5">
               {conversationList.map((conv) => {
                 const participant =
                   conv.otherParticipant ||
@@ -406,26 +428,39 @@ export function MessagesPage() {
                 return (
                   <button
                     key={conv._id}
+                    type="button"
                     onClick={() => {
                       setSelectedConversationId(conv._id);
                       setShowMobileChat(true);
                       setSearchParams({ conversationId: conv._id });
                     }}
                     className={cn(
-                      "flex w-full items-start gap-3.5 p-4 text-left transition-colors hover:bg-white/80",
-                      isSelected && "bg-white shadow-sm ring-1 ring-brand-100/80",
+                      "group relative flex w-full items-start gap-3.5 rounded-2xl p-3.5 text-left transition-all duration-150",
+                      isSelected
+                        ? "bg-white shadow-sm ring-1 ring-brand-200"
+                        : unread > 0
+                          ? "bg-brand-50/35 hover:bg-white/90"
+                          : "hover:bg-white/80",
                     )}
                   >
+                    {/* Active Left Indicator Accent */}
+                    {isSelected ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-3.5 bottom-3.5 left-1 w-1 rounded-full bg-brand-600"
+                      />
+                    ) : null}
+
                     {/* Avatar with live status dot */}
                     <div className="relative shrink-0">
                       <Avatar
                         name={participant?.fullName}
                         src={participant?.profileImage}
-                        className="h-12 w-12 shadow-sm"
+                        className="h-12 w-12 shadow-xs ring-1 ring-black/5"
                       />
                       <span
                         className={cn(
-                          "absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white",
+                          "absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full border-2 border-white transition-colors",
                           isOnline ? "bg-emerald-500" : "bg-slate-300",
                         )}
                         title={isOnline ? "Online" : "Offline"}
@@ -434,27 +469,36 @@ export function MessagesPage() {
 
                     {/* Details */}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-1">
-                        <p className="truncate text-sm font-bold text-ink">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p
+                          className={cn(
+                            "truncate text-sm",
+                            unread > 0 || isSelected
+                              ? "font-extrabold text-ink"
+                              : "font-bold text-ink/90",
+                          )}
+                        >
                           {participant?.fullName ?? "User"}
                         </p>
-                        <span className="shrink-0 text-[11px] font-medium text-muted">
+                        <span
+                          className={cn(
+                            "shrink-0 text-[11px]",
+                            unread > 0 ? "font-bold text-brand-700" : "font-medium text-muted",
+                          )}
+                        >
                           {conv.lastMessageAt ? timeAgo(conv.lastMessageAt) : ""}
                         </span>
                       </div>
 
                       {/* Role & Job Context */}
                       <div className="mt-1 flex items-center gap-1.5">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-600">
+                        <span className="shrink-0 rounded-md bg-brand-50/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-700">
                           {participant?.role ?? "User"}
                         </span>
                         {jobTitle ? (
-                          <>
-                            <span className="text-muted/60">•</span>
-                            <span className="truncate text-[11px] text-muted">
-                              {jobTitle}
-                            </span>
-                          </>
+                          <span className="truncate text-[11px] font-medium text-muted">
+                            · {jobTitle}
+                          </span>
                         ) : null}
                       </div>
 
@@ -462,14 +506,14 @@ export function MessagesPage() {
                       <div className="mt-1.5 flex items-center justify-between gap-2">
                         <p
                           className={cn(
-                            "truncate text-xs",
-                            unread > 0 ? "font-bold text-ink" : "text-muted",
+                            "truncate text-xs leading-snug",
+                            unread > 0 ? "font-semibold text-ink" : "text-muted",
                           )}
                         >
                           {conv.lastMessage?.text || "No messages yet"}
                         </p>
                         {unread > 0 ? (
-                          <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white shadow-sm">
+                          <span className="grid h-5 min-w-[20px] shrink-0 place-items-center rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white shadow-xs">
                             {unread}
                           </span>
                         ) : null}
@@ -493,36 +537,37 @@ export function MessagesPage() {
         {activeId && currentConversation ? (
           <>
             {/* Chat Top Header */}
-            <div className="flex h-20 shrink-0 items-center justify-between border-b border-line px-6 lg:px-8">
-              <div className="flex items-center gap-4">
+            <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-line/80 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center gap-3.5">
                 {/* Mobile Back Button */}
                 <button
+                  type="button"
                   onClick={() => setShowMobileChat(false)}
-                  className="rounded-full p-2 text-muted transition-colors hover:bg-surface hover:text-ink md:hidden"
+                  className="rounded-xl p-2 text-muted transition-colors hover:bg-surface hover:text-ink md:hidden"
                   aria-label="Back to conversations"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
 
                 {/* Avatar with Status */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <Avatar
                     name={otherParticipant?.fullName}
                     src={otherParticipant?.profileImage}
-                    className="h-11 w-11 shadow-sm"
+                    className="h-11 w-11 shadow-xs ring-1 ring-black/5"
                   />
                   <span
                     className={cn(
-                      "absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white",
+                      "absolute right-0 bottom-0 h-3 w-3 rounded-full border-2 border-white",
                       isOtherOnline ? "bg-emerald-500" : "bg-slate-300",
                     )}
                   />
                 </div>
 
                 {/* Name & Status */}
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="text-base font-extrabold text-ink sm:text-lg">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-base font-extrabold text-ink sm:text-lg">
                       {otherParticipant?.fullName ?? "Conversation"}
                     </h2>
                     {otherParticipant?.role ? (
@@ -531,80 +576,103 @@ export function MessagesPage() {
                       </Badge>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 text-xs font-medium text-muted">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted">
                     {isOtherTyping ? (
-                      <span className="font-semibold text-brand-600 animate-pulse">Typing...</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-brand-600 animate-pulse">
+                        Typing a message...
+                      </span>
                     ) : isOtherOnline ? (
-                      <span className="font-semibold text-emerald-600">Online</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Active now
+                      </span>
                     ) : (
-                      "Offline"
+                      <span>Offline</span>
                     )}
-                  </p>
+                  </div>
                 </div>
               </div>
 
               {/* Linked Job Info */}
               {currentConversation.jobId && typeof currentConversation.jobId === "object" ? (
-                <div className="hidden sm:block">
+                <div className="hidden shrink-0 sm:block">
                   <Link
                     to={`/jobs/${(currentConversation.jobId as { _id?: string })._id}`}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-surface px-3.5 py-1.5 text-xs font-semibold text-brand-700 ring-1 ring-line transition-colors hover:bg-brand-50"
+                    className="group inline-flex items-center gap-2 rounded-xl border border-line/90 bg-surface/60 px-3.5 py-2 text-xs font-semibold text-brand-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50/70"
                   >
-                    <Briefcase className="h-4 w-4 text-brand-600" />
-                    <span className="max-w-[200px] truncate">
+                    <Briefcase className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                    <span className="max-w-[180px] truncate lg:max-w-[230px]">
                       {(currentConversation.jobId as { title?: string }).title}
                     </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-brand-600/70 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </Link>
                 </div>
               ) : null}
-            </div>
+            </header>
 
             {/* Messages Viewport */}
-            <div className="flex-1 overflow-y-auto p-6 lg:p-8 scrollbar-thin bg-gradient-to-b from-surface/20 to-white">
+            <div className="scrollbar-thin flex-1 overflow-y-auto bg-gradient-to-b from-surface/35 via-surface/15 to-white px-4 py-6 sm:px-6 lg:px-8">
               {messagesQuery.isLoading ? (
                 <div className="py-16">
                   <Spinner label="Loading conversation history..." />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center text-center">
-                  <div className="grid h-16 w-16 place-items-center rounded-3xl bg-brand-50 text-brand-600 shadow-inner">
-                    <MessageSquare className="h-8 w-8" />
+                <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                  <div className="grid h-16 w-16 place-items-center rounded-3xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                    <Sparkles className="h-7 w-7" />
                   </div>
-                  <p className="mt-4 text-lg font-bold text-ink">Start the conversation</p>
-                  <p className="mt-1 max-w-sm text-sm text-muted leading-relaxed">
-                    Send a message to introduce yourself, clarify requirements, or schedule next steps.
+                  <p className="mt-4 text-lg font-extrabold text-ink">Start the conversation</p>
+                  <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">
+                    Send a message to introduce yourself, clarify role details, or coordinate next steps.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-6">
+                <div className="mx-auto max-w-4xl space-y-1.5">
                   {messagesQuery.data?.meta?.hasNextPage ? (
-                    <div className="flex justify-center">
+                    <div className="mb-4 flex justify-center">
                       <Button
                         size="sm"
                         variant="outline"
-                        className="text-xs bg-white shadow-sm"
+                        className="gap-1.5 rounded-full bg-white px-4 text-xs shadow-xs"
                         onClick={() => void loadOlderMessages()}
                       >
+                        <ChevronUp className="h-3.5 w-3.5" />
                         Load earlier messages
                       </Button>
                     </div>
                   ) : null}
+
                   {messages.map((msg, index) => {
                     const senderId = entityId(msg.senderId);
                     const isMe = senderId === currentUser?._id;
                     const prevMsg = messages[index - 1];
+                    const nextMsg = messages[index + 1];
+
                     const showDateDivider =
                       !prevMsg || !isSameDay(prevMsg.createdAt, msg.createdAt);
 
+                    const isSameSenderAsPrev =
+                      !showDateDivider &&
+                      Boolean(prevMsg) &&
+                      entityId(prevMsg.senderId) === senderId;
+
+                    const isSameSenderAsNext =
+                      Boolean(nextMsg) &&
+                      isSameDay(msg.createdAt, nextMsg.createdAt) &&
+                      entityId(nextMsg.senderId) === senderId;
+
                     return (
-                      <div key={msg._id} className="space-y-4">
+                      <div
+                        key={msg._id}
+                        className={cn(!isSameSenderAsPrev && index > 0 && "pt-3")}
+                      >
                         {/* Date Divider */}
                         {showDateDivider ? (
                           <div className="relative my-6 flex items-center justify-center">
                             <div className="absolute inset-0 flex items-center">
-                              <div className="w-full border-t border-line/60" />
+                              <div className="w-full border-t border-line/70" />
                             </div>
-                            <span className="relative rounded-full bg-white px-4 py-1 text-xs font-semibold text-muted shadow-sm ring-1 ring-line">
+                            <span className="relative rounded-full bg-white/95 px-4 py-1 text-[11px] font-bold tracking-wide text-muted shadow-2xs ring-1 ring-line/80 backdrop-blur-xs">
                               {formatDate(msg.createdAt)}
                             </span>
                           </div>
@@ -613,32 +681,42 @@ export function MessagesPage() {
                         {/* Message Bubble */}
                         <div
                           className={cn(
-                            "flex items-end gap-3",
+                            "flex items-end gap-2.5",
                             isMe ? "justify-end" : "justify-start",
                           )}
                         >
-                          {!isMe && (
-                            <Avatar
-                              name={otherParticipant?.fullName}
-                              src={otherParticipant?.profileImage}
-                              className="h-8 w-8 shrink-0 text-xs shadow-sm"
-                            />
-                          )}
+                          {!isMe ? (
+                            !isSameSenderAsNext ? (
+                              <Avatar
+                                name={otherParticipant?.fullName}
+                                src={otherParticipant?.profileImage}
+                                className="h-8 w-8 shrink-0 text-xs shadow-2xs ring-1 ring-black/5"
+                              />
+                            ) : (
+                              <div className="w-8 shrink-0" aria-hidden="true" />
+                            )
+                          ) : null}
 
                           <div
                             className={cn(
-                              "relative max-w-[80%] sm:max-w-md rounded-3xl px-5 py-3 shadow-sm text-sm leading-relaxed",
+                              "relative max-w-[82%] px-4 py-2.5 text-sm leading-relaxed shadow-2xs transition-colors sm:max-w-md lg:max-w-lg",
                               isMe
-                                ? "bg-brand-600 text-white rounded-br-md"
-                                : "bg-surface text-ink ring-1 ring-line/60 rounded-bl-md",
+                                ? cn(
+                                    "bg-brand-600 text-white rounded-2xl",
+                                    !isSameSenderAsNext && "rounded-br-sm",
+                                  )
+                                : cn(
+                                    "bg-white text-ink ring-1 ring-line/80 rounded-2xl",
+                                    !isSameSenderAsNext && "rounded-bl-sm",
+                                  ),
                             )}
                           >
-                            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                            <p className="break-words whitespace-pre-wrap">{msg.content}</p>
 
                             <div
                               className={cn(
-                                "mt-1.5 flex items-center justify-end gap-1.5 text-[10px] font-medium",
-                                isMe ? "text-white/80" : "text-muted",
+                                "mt-1 flex items-center justify-end gap-1.5 text-[10px] font-medium",
+                                isMe ? "text-white/75" : "text-muted",
                               )}
                             >
                               <span>{formatTime(msg.createdAt)}</span>
@@ -664,13 +742,13 @@ export function MessagesPage() {
 
                   {/* Typing Indicator Bubble */}
                   {isOtherTyping && (
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-end gap-2.5 pt-3">
                       <Avatar
                         name={otherParticipant?.fullName}
                         src={otherParticipant?.profileImage}
-                        className="h-8 w-8 shrink-0 text-xs shadow-sm"
+                        className="h-8 w-8 shrink-0 text-xs shadow-2xs ring-1 ring-black/5"
                       />
-                      <div className="flex items-center gap-1.5 rounded-3xl rounded-bl-md bg-surface px-5 py-3.5 ring-1 ring-line/60 text-muted">
+                      <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-white px-4 py-3.5 text-muted shadow-2xs ring-1 ring-line/80">
                         <span className="h-2 w-2 animate-bounce rounded-full bg-brand-600 [animation-delay:-0.3s]" />
                         <span className="h-2 w-2 animate-bounce rounded-full bg-brand-600 [animation-delay:-0.15s]" />
                         <span className="h-2 w-2 animate-bounce rounded-full bg-brand-600" />
@@ -684,8 +762,11 @@ export function MessagesPage() {
             </div>
 
             {/* Bottom Message Input Bar */}
-            <div className="border-t border-line bg-white p-4 sm:p-5">
-              <form onSubmit={handleSendMessage} className="flex items-end gap-3">
+            <div className="border-t border-line/80 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+              <form
+                onSubmit={handleSendMessage}
+                className="mx-auto flex max-w-4xl items-end gap-2.5 rounded-2xl border border-line/90 bg-surface/50 p-1.5 shadow-2xs transition-all focus-within:border-brand-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-500/20"
+              >
                 <div className="relative flex-1">
                   <textarea
                     ref={textareaRef}
@@ -693,36 +774,44 @@ export function MessagesPage() {
                     value={messageText}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
-                    placeholder="Type a message... (Press Enter to send)"
-                    className="w-full resize-none rounded-2xl bg-surface/60 px-4 py-3 text-sm ring-1 ring-line shadow-inner focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 max-h-32 transition-all"
+                    placeholder="Write a message..."
+                    className="max-h-32 w-full resize-none bg-transparent px-3 py-2 text-sm text-ink placeholder:text-muted/80 focus:outline-none"
                   />
                 </div>
+                <span className="hidden pb-2 text-[11px] font-medium text-muted/75 lg:inline">
+                  Enter to send
+                </span>
                 <Button
                   type="submit"
                   size="md"
                   variant="primary"
+                  aria-label="Send message"
                   disabled={!messageText.trim() || sendMessageMutation.isPending}
-                  className="h-11 w-11 shrink-0 rounded-2xl p-0 shadow-sm"
+                  className="h-10 w-10 shrink-0 rounded-xl p-0 shadow-xs transition-all duration-150 active:scale-95"
                 >
-                  <Send className="h-4 w-4" />
+                  {sendMessageMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
                 </Button>
               </form>
             </div>
           </>
         ) : (
           /* Desktop Empty State */
-          <div className="hidden h-full flex-col items-center justify-center p-8 text-center md:flex">
-            <div className="grid h-20 w-20 place-items-center rounded-3xl bg-brand-50 text-brand-600 shadow-sm">
-              <MessageSquare className="h-10 w-10" />
+          <div className="hidden h-full flex-col items-center justify-center bg-gradient-to-b from-surface/25 to-white p-8 text-center md:flex">
+            <div className="relative grid h-20 w-20 place-items-center rounded-3xl bg-brand-50 text-brand-600 shadow-sm ring-1 ring-brand-100">
+              <MessageSquare className="h-9 w-9" />
             </div>
-            <h2 className="mt-6 text-xl font-extrabold text-ink">
+            <h2 className="mt-6 text-xl font-extrabold tracking-tight text-ink">
               Select a conversation
             </h2>
-            <p className="mt-2 max-w-sm text-sm text-muted leading-relaxed">
-              Choose an existing chat from the left or initiate a new conversation with a candidate or employer.
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
+              Choose an existing chat from the sidebar or start a new conversation with a candidate or employer.
             </p>
             <Button
-              className="mt-6 gap-2 shadow-sm"
+              className="mt-6 gap-2 rounded-xl shadow-sm"
               onClick={() => setIsNewChatModalOpen(true)}
             >
               <Plus className="h-4 w-4" /> Start New Conversation
@@ -733,40 +822,62 @@ export function MessagesPage() {
 
       {/* NEW CONVERSATION MODAL */}
       {isNewChatModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-chat-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsNewChatModalOpen(false);
+          }}
+        >
           <div className="relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-line">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-line px-6 py-5 sm:px-8">
+            <div className="flex items-center justify-between border-b border-line/80 px-6 py-5 sm:px-7">
               <div>
-                <h3 className="text-lg font-extrabold text-ink">Start New Conversation</h3>
-                <p className="text-xs text-muted mt-0.5">
-                  Select a contact to begin chatting
+                <h3 id="new-chat-modal-title" className="text-lg font-extrabold text-ink">
+                  Start New Conversation
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Select a contact to begin chatting directly
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setIsNewChatModalOpen(false)}
-                className="rounded-full p-2 text-muted transition-colors hover:bg-surface hover:text-ink"
+                className="rounded-xl p-2 text-muted transition-colors hover:bg-surface hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Modal Search */}
-            <div className="border-b border-line p-4 sm:px-8">
+            <div className="border-b border-line/80 bg-surface/30 px-6 py-3.5 sm:px-7">
               <div className="relative">
-                <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
                 <input
                   type="text"
-                  placeholder="Search contacts by name or role..."
+                  placeholder="Search contacts by name, email, or role..."
                   value={contactSearch}
                   onChange={(e) => setContactSearch(e.target.value)}
-                  className="w-full rounded-2xl bg-surface/50 py-2.5 pl-10 pr-4 text-sm ring-1 ring-line focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm"
+                  className="w-full rounded-xl bg-white py-2.5 pr-9 pl-10 text-sm text-ink shadow-2xs ring-1 ring-line transition-all placeholder:text-muted/80 focus:ring-2 focus:ring-brand-500 focus:outline-none"
                 />
+                {contactSearch ? (
+                  <button
+                    type="button"
+                    aria-label="Clear contact search"
+                    onClick={() => setContactSearch("")}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-muted hover:bg-surface hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
               </div>
             </div>
 
             {/* Contacts List */}
-            <div className="flex-1 overflow-y-auto p-4 sm:px-8 scrollbar-thin max-h-96 divide-y divide-line/60">
+            <div className="scrollbar-thin max-h-96 flex-1 overflow-y-auto p-3 sm:px-5">
               {contactsQuery.isLoading ? (
                 <div className="py-12">
                   <Spinner label="Loading contacts..." />
@@ -774,42 +885,55 @@ export function MessagesPage() {
               ) : filteredContacts.length === 0 ? (
                 <div className="py-12 text-center text-sm text-muted">
                   <p className="font-bold text-ink">No contacts found</p>
-                  <p className="mt-1 text-xs leading-relaxed">
+                  <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed">
                     {currentUser?.role === "worker"
                       ? "Apply for jobs or explore listings to connect with recruiters."
                       : "Workers who apply to your job postings will appear here."}
                   </p>
                 </div>
               ) : (
-                filteredContacts.map((contact) => (
-                  <button
-                    key={contact.applicationId}
-                    onClick={() => {
-                      startConversation({ recipientId: contact.userId, applicationId: contact.applicationId });
-                    }}
-                    className="flex w-full items-center justify-between gap-4 py-3.5 text-left transition-colors hover:bg-surface/60 px-3 rounded-2xl"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Avatar
-                        name={contact.fullName}
-                        src={contact.profileImage}
-                        className="h-11 w-11 shrink-0 shadow-sm"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-ink">{contact.fullName}</p>
-                        <p className="truncate text-xs text-muted">{contact.email}</p>
-                        {contact.context ? (
-                          <p className="mt-0.5 truncate text-[11px] font-medium text-brand-600">
-                            {contact.context}
+                <div className="space-y-1">
+                  {filteredContacts.map((contact) => (
+                    <button
+                      key={contact.applicationId}
+                      type="button"
+                      disabled={startConversationMutation.isPending}
+                      onClick={() => {
+                        startConversation({
+                          recipientId: contact.userId,
+                          applicationId: contact.applicationId,
+                        });
+                      }}
+                      className="group flex w-full items-center justify-between gap-4 rounded-2xl px-3.5 py-3 text-left transition-all hover:bg-surface/80 disabled:opacity-60"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <Avatar
+                          name={contact.fullName}
+                          src={contact.profileImage}
+                          className="h-11 w-11 shrink-0 shadow-2xs ring-1 ring-black/5"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-ink group-hover:text-brand-700">
+                            {contact.fullName}
                           </p>
-                        ) : null}
+                          <p className="truncate text-xs text-muted">{contact.email}</p>
+                          {contact.context ? (
+                            <p className="mt-0.5 truncate text-[11px] font-semibold text-brand-600">
+                              {contact.context}
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                    <Button size="sm" variant="outline" className="shrink-0">
-                      Message
-                    </Button>
-                  </button>
-                ))
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-colors group-hover:border-brand-200 group-hover:bg-brand-50 group-hover:text-brand-700">
+                        {startConversationMutation.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          "Message"
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </div>

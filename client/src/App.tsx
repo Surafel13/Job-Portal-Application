@@ -11,7 +11,7 @@ import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
 import { EmployerApplicantsPage } from "./pages/employer/EmployerApplicantsPage";
 import { ApplicationDetailPage } from "./pages/employer/ApplicationDetailPage";
 import { EmployerDashboard } from "./pages/employer/EmployerDashboard";
-import { WorkerOverviewPage } from "./pages/employer/WorkerOverviewPage";
+import {WorkerOverviewPage} from "./pages/employer/WorkerOverviewPage";
 import { NotFoundPage, ServerErrorPage } from "./pages/ErrorPages";
 import { JobDetailsPage } from "./pages/JobDetailsPage";
 import { JobsPage } from "./pages/JobsPage";

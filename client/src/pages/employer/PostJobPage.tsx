@@ -1,10 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  ArrowLeft,
+  Briefcase,
+  Check,
+  CheckCircle2,
+  DollarSign,
+  FileText,
+  Lightbulb,
   LoaderCircle,
-  Sparkles
+  Plus,
+  Search,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Tags,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select, Textarea } from "../../components/ui/Input";
 import { ErrorState, Spinner } from "../../components/ui/States";
@@ -12,8 +28,8 @@ import { findMyEmployer } from "../../lib/employer";
 import { titleCase } from "../../lib/format";
 import { extractPartialJobDescription } from "../../lib/partialJobDescription";
 import { queryKeys } from "../../lib/queryKeys";
-import { catalogService, jobsService } from "../../services/jobs.service";
 import { isAbortError } from "../../lib/streamRequest";
+import { catalogService, jobsService } from "../../services/jobs.service";
 import { useAuthStore } from "../../store/authStore";
 import type {
   EducationLevel,
@@ -378,12 +394,49 @@ function JobForm({ job }: { job?: Job }) {
 
   const busy = save.isPending || generate.isPending;
 
+  const readinessItems = [
+    {
+      label: "Job title provided",
+      done: form.title.trim().length >= MIN_AI_TITLE_LENGTH,
+    },
+    {
+      label: `Description (${MIN_DESCRIPTION_LENGTH}+ chars)`,
+      done: form.description.trim().length >= MIN_DESCRIPTION_LENGTH,
+    },
+    {
+      label: "Location & category set",
+      done: Boolean(form.location.trim() && form.categoryId),
+    },
+    {
+      label: "At least 1 skill selected",
+      done: form.skills.length > 0,
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      {/* Top Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <Link
+          to="/employer"
+          className="group inline-flex items-center gap-2 rounded-full border border-line/80 bg-white px-4 py-2 text-xs font-semibold text-muted shadow-2xs transition-all hover:border-brand-200 hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+          Back to Employer Dashboard
+        </Link>
+
+        {company ? (
+          <span className="hidden text-xs font-medium text-muted sm:inline">
+            Posting for{" "}
+            <span className="font-bold text-ink">{company.name}</span>
+          </span>
+        ) : null}
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_350px]">
         {/* Form Column */}
         <form
-          className="space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line sm:p-8"
+          className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-line/90"
           onSubmit={(event) => {
             event.preventDefault();
             setError("");
@@ -393,241 +446,414 @@ function JobForm({ job }: { job?: Job }) {
             save.mutate(intent);
           }}
         >
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-              {editing ? "Edit Job Listing" : "Post a New Job"}
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Verified employers publish instantly, with no admin approval
-              needed. You can also save as a draft to finish later.
-            </p>
+          {/* Card Header */}
+          <div className="relative overflow-hidden border-b border-line/80 bg-surface/35 px-6 py-6 sm:px-8">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-brand-50/80 blur-3xl"
+            />
+            <div className="relative flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-700 ring-1 ring-brand-100">
+                    <Briefcase className="h-3.5 w-3.5" />
+                    {editing ? "Listing Editor" : "New Listing"}
+                  </span>
+                  {status ? (
+                    <Badge
+                      tone={
+                        status === "published"
+                          ? "green"
+                          : status === "rejected"
+                            ? "rose"
+                            : status === "closed"
+                              ? "slate"
+                              : "amber"
+                      }
+                    >
+                      {titleCase(status)}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                  {editing ? "Edit Job Listing" : "Post a New Job"}
+                </h1>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
+                  Verified employers publish instantly, with no admin approval
+                  needed. You can also save as a draft to finish later.
+                </p>
+              </div>
+            </div>
           </div>
 
-          {showUnverified ? (
-            <div
-              role="alert"
-              className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 leading-relaxed"
-            >
-              <span className="font-semibold">Notice:</span> Your employer
-              account must be verified by an admin before you can create, edit,
-              or publish jobs.
-            </div>
-          ) : null}
-
-          {status === "rejected" ? (
-            <div
-              role="alert"
-              className="rounded-2xl bg-rose-50 p-4 text-sm font-medium text-rose-700"
-            >
-              This job was rejected by an administrator. You can edit it, but it
-              cannot be published.
-            </div>
-          ) : null}
-
-          <AiAssistPanel
-            disabled={Boolean(generateHint) || generate.isPending}
-            pending={generate.isPending}
-            hint={generateHint}
-            notice={aiNotice}
-            onGenerate={handleGenerate}
-            onCancel={() => abortRef.current?.abort()}
-          />
-
-          <Field label="Job Title">
-            <Input
-              value={form.title}
-              onChange={(e) => setField("title", e.target.value)}
-              placeholder="e.g. Senior Frontend Developer"
-              required
-            />
-          </Field>
-
-          <Field label="Description">
-            <Textarea
-              rows={6}
-              value={form.description}
-              onChange={(e) => setField("description", e.target.value)}
-              readOnly={generate.isPending}
-              placeholder="Describe the role, responsibilities, and team culture..."
-              className="resize-y"
-              required
-            />
-          </Field>
-
-          <Field label="Requirements (one per line)">
-            <Textarea
-              rows={4}
-              value={form.requirements}
-              onChange={(e) => setField("requirements", e.target.value)}
-              readOnly={generate.isPending}
-              placeholder="e.g. 5+ years experience with React&#10;Strong understanding of TypeScript"
-              className="resize-y"
-              required
-            />
-          </Field>
-
-          <Field label="Responsibilities (one per line)">
-            <Textarea
-              rows={4}
-              value={form.responsibilities}
-              onChange={(e) => setField("responsibilities", e.target.value)}
-              readOnly={generate.isPending}
-              placeholder="e.g. Lead UI architecture decisions&#10;Mentor junior developers"
-              className="resize-y"
-              required
-            />
-          </Field>
-
-          <div className="grid gap-5 md:grid-cols-2">
-            <Field label="Location">
-              <Input
-                value={form.location}
-                onChange={(e) => setField("location", e.target.value)}
-                placeholder="e.g. Remote, San Francisco, CA"
-                required
-              />
-            </Field>
-
-            <OptionSelect
-              label="Employment type"
-              value={form.employmentType}
-              options={EMPLOYMENT_TYPES}
-              onChange={(value) => setField("employmentType", value)}
-            />
-
-            <OptionSelect
-              label="Experience level"
-              value={form.experienceLevel}
-              options={EXPERIENCE_LEVELS}
-              onChange={(value) => setField("experienceLevel", value)}
-            />
-
-            <OptionSelect
-              label="Education level"
-              value={form.educationLevel}
-              options={EDUCATION_LEVELS}
-              onChange={(value) => setField("educationLevel", value)}
-            />
-
-            <Field label="Category">
-              <Select
-                value={form.categoryId}
-                onChange={(e) => setField("categoryId", e.target.value)}
-                required
+          <div className="space-y-8 p-6 sm:p-8">
+            {/* Alerts */}
+            {showUnverified ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/90 p-4 text-sm leading-relaxed text-amber-950"
               >
-                <option value="">Select category</option>
-                {(categories.data ?? []).map((category) => (
-                  <option key={category._id} value={category._id}>
-                    {category.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+                <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
+                  <ShieldAlert className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="font-bold">Verification Required</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                    Your employer account must be verified by an admin before
+                    you can create, edit, or publish jobs.
+                  </p>
+                </div>
+              </div>
+            ) : null}
 
-            <Field label="Application deadline">
-              <Input
-                type="date"
-                value={form.deadline}
-                onChange={(e) => setField("deadline", e.target.value)}
+            {status === "rejected" ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <span>
+                  This job was rejected by an administrator. You can edit it,
+                  but it cannot be published.
+                </span>
+              </div>
+            ) : null}
+
+            {/* Section 1: Role Overview & AI Assist */}
+            <section className="space-y-5">
+              <SectionHeading
+                icon={FileText}
+                title="Role Overview"
+                subtitle="Define the job title or let AI draft your listing copy."
               />
-            </Field>
 
-            <Field label="Minimum salary (USD)">
-              <Input
-                type="number"
-                value={form.min}
-                onChange={(e) => setField("min", e.target.value)}
-                placeholder="e.g. 80000"
+              <Field label="Job Title">
+                <Input
+                  value={form.title}
+                  onChange={(e) => setField("title", e.target.value)}
+                  placeholder="e.g. Senior Frontend Developer"
+                  required
+                />
+              </Field>
+
+              <AiAssistPanel
+                disabled={Boolean(generateHint) || generate.isPending}
+                pending={generate.isPending}
+                hint={generateHint}
+                notice={aiNotice}
+                onGenerate={handleGenerate}
+                onCancel={() => abortRef.current?.abort()}
               />
-            </Field>
 
-            <Field label="Maximum salary (USD)">
-              <Input
-                type="number"
-                value={form.max}
-                onChange={(e) => setField("max", e.target.value)}
-                placeholder="e.g. 120000"
+              <Field label="Description">
+                <Textarea
+                  rows={6}
+                  value={form.description}
+                  onChange={(e) => setField("description", e.target.value)}
+                  readOnly={generate.isPending}
+                  placeholder="Describe the role, responsibilities, and team culture..."
+                  className="resize-y"
+                  required
+                />
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
+                  <span>Minimum {MIN_DESCRIPTION_LENGTH} characters</span>
+                  <span className="font-medium">
+                    {form.description.trim().length} characters
+                  </span>
+                </div>
+              </Field>
+
+              <div className="grid gap-5 md:grid-cols-2">
+                <Field label="Requirements (one per line)">
+                  <Textarea
+                    rows={5}
+                    value={form.requirements}
+                    onChange={(e) => setField("requirements", e.target.value)}
+                    readOnly={generate.isPending}
+                    placeholder="e.g. 5+ years experience with React&#10;Strong understanding of TypeScript"
+                    className="resize-y"
+                    required
+                  />
+                </Field>
+
+                <Field label="Responsibilities (one per line)">
+                  <Textarea
+                    rows={5}
+                    value={form.responsibilities}
+                    onChange={(e) =>
+                      setField("responsibilities", e.target.value)
+                    }
+                    readOnly={generate.isPending}
+                    placeholder="e.g. Lead UI architecture decisions&#10;Mentor junior developers"
+                    className="resize-y"
+                    required
+                  />
+                </Field>
+              </div>
+            </section>
+
+            {/* Section 2: Classification & Compensation */}
+            <section className="space-y-5 border-t border-line/80 pt-8">
+              <SectionHeading
+                icon={DollarSign}
+                title="Logistics & Compensation"
+                subtitle="Specify work arrangement, candidate seniority, and pay range."
               />
-            </Field>
-          </div>
 
-          <Field label="Required skills">
-            <SkillsPicker
-              skills={skillList.data ?? []}
-              value={form.skills}
-              max={MAX_AI_SKILLS}
-              onChange={(next) => setField("skills", next)}
-            />
-          </Field>
+              <div className="grid gap-5 md:grid-cols-2">
+                <Field label="Location">
+                  <Input
+                    value={form.location}
+                    onChange={(e) => setField("location", e.target.value)}
+                    placeholder="e.g. Remote, San Francisco, CA"
+                    required
+                  />
+                </Field>
 
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-2xl bg-rose-50 p-4 text-sm font-medium text-rose-700"
-            >
-              {error}
-            </p>
-          ) : null}
+                <OptionSelect
+                  label="Employment type"
+                  value={form.employmentType}
+                  options={EMPLOYMENT_TYPES}
+                  onChange={(value) => setField("employmentType", value)}
+                />
 
-          <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-line">
-            {editing ? (
-              <>
-                <Button type="submit" value="save" disabled={busy || !verified}>
-                  {save.isPending ? "Saving..." : "Save changes"}
-                </Button>
-                {canPublishFromEdit ? (
-                  <Button
-                    type="submit"
-                    value="publish"
-                    variant="secondary"
-                    disabled={busy || !verified}
+                <OptionSelect
+                  label="Experience level"
+                  value={form.experienceLevel}
+                  options={EXPERIENCE_LEVELS}
+                  onChange={(value) => setField("experienceLevel", value)}
+                />
+
+                <OptionSelect
+                  label="Education level"
+                  value={form.educationLevel}
+                  options={EDUCATION_LEVELS}
+                  onChange={(value) => setField("educationLevel", value)}
+                />
+
+                <Field label="Category">
+                  <Select
+                    value={form.categoryId}
+                    onChange={(e) => setField("categoryId", e.target.value)}
+                    required
                   >
-                    Save &amp; Publish
-                  </Button>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <Button
-                  type="submit"
-                  value="publish"
-                  disabled={busy || !verified}
-                >
-                  {save.isPending ? "Publishing..." : "Publish Job"}
-                </Button>
-                <Button
-                  type="submit"
-                  value="draft"
-                  variant="secondary"
-                  disabled={busy || !verified}
-                >
-                  Save as Draft
-                </Button>
-              </>
-            )}
+                    <option value="">Select category</option>
+                    {(categories.data ?? []).map((category) => (
+                      <option key={category._id} value={category._id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <Field label="Application deadline">
+                  <Input
+                    type="date"
+                    value={form.deadline}
+                    onChange={(e) => setField("deadline", e.target.value)}
+                  />
+                </Field>
+
+                <Field label="Minimum salary (USD)">
+                  <Input
+                    type="number"
+                    value={form.min}
+                    onChange={(e) => setField("min", e.target.value)}
+                    placeholder="e.g. 80000"
+                  />
+                </Field>
+
+                <Field label="Maximum salary (USD)">
+                  <Input
+                    type="number"
+                    value={form.max}
+                    onChange={(e) => setField("max", e.target.value)}
+                    placeholder="e.g. 120000"
+                  />
+                </Field>
+              </div>
+            </section>
+
+            {/* Section 3: Skills */}
+            <section className="space-y-4 border-t border-line/80 pt-8">
+              <SectionHeading
+                icon={Tags}
+                title="Required Skills"
+                subtitle="Select up to 15 skills to power AI matching and candidate discovery."
+              />
+
+              <Field label="Skills catalog">
+                <SkillsPicker
+                  skills={skillList.data ?? []}
+                  value={form.skills}
+                  max={MAX_AI_SKILLS}
+                  onChange={(next) => setField("skills", next)}
+                />
+              </Field>
+            </section>
+
+            {error ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <span>{error}</span>
+              </div>
+            ) : null}
+
+            {/* Form Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-6">
+              <Link
+                to="/employer"
+                className="text-xs font-semibold text-muted transition-colors hover:text-ink"
+              >
+                Cancel and return
+              </Link>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {editing ? (
+                  <>
+                    {canPublishFromEdit ? (
+                      <Button
+                        type="submit"
+                        value="publish"
+                        variant="secondary"
+                        disabled={busy || !verified}
+                        className="gap-1.5"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Save &amp; Publish
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="submit"
+                      value="save"
+                      disabled={busy || !verified}
+                      className="gap-1.5"
+                    >
+                      {save.isPending ? (
+                        <>
+                          <LoaderCircle className="h-4 w-4 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <Check className="h-4 w-4" />
+                          Save changes
+                        </>
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      type="submit"
+                      value="draft"
+                      variant="secondary"
+                      disabled={busy || !verified}
+                    >
+                      Save as Draft
+                    </Button>
+                    <Button
+                      type="submit"
+                      value="publish"
+                      disabled={busy || !verified}
+                      className="gap-1.5 shadow-sm"
+                    >
+                      {save.isPending ? (
+                        <>
+                          <LoaderCircle className="h-4 w-4 animate-spin" />
+                          Publishing...
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-3.5 w-3.5" />
+                          Publish Job
+                        </>
+                      )}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </form>
 
-        {/* Sidebar Tips Column */}
+        {/* Sidebar Tips & Readiness Column */}
         <aside className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-          <div className="rounded-3xl bg-gradient-to-br from-brand-600 to-indigo-700 p-6 text-white shadow-md">
-            <div className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10 text-2xl shadow-inner mb-4">
-              💡
+          {/* Tips Card */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-800 p-6 text-white shadow-md">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-12 -right-12 h-36 w-36 rounded-full bg-white/10 blur-2xl"
+            />
+            <div className="relative">
+              <div className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 backdrop-blur-xs">
+                <Lightbulb className="h-6 w-6" />
+              </div>
+              <h3 className="text-lg font-extrabold tracking-tight">
+                Tips for a great listing
+              </h3>
+              <ul className="mt-4 space-y-3 text-sm leading-relaxed text-white/90">
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/20 text-white">
+                    <Check className="h-2.5 w-2.5" />
+                  </span>
+                  <span>Use clear, concise requirements.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/20 text-white">
+                    <Check className="h-2.5 w-2.5" />
+                  </span>
+                  <span>Set a realistic application deadline.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/20 text-white">
+                    <Check className="h-2.5 w-2.5" />
+                  </span>
+                  <span>
+                    Select relevant skills from the catalog so candidate
+                    matching works correctly.
+                  </span>
+                </li>
+              </ul>
             </div>
-            <h3 className="text-lg font-bold">Tips for a great listing</h3>
-            <ul className="mt-3 space-y-2.5 text-sm text-white/90 leading-relaxed">
-              <li className="flex items-start gap-2">
-                <span className="font-bold">•</span> Use clear, concise
-                requirements.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="font-bold">•</span> Set a realistic application
-                deadline.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="font-bold">•</span> Select relevant skills from
-                the catalog so candidate matching works correctly.
-              </li>
+          </div>
+
+          {/* Listing Readiness Checklist Card */}
+          <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/90">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-ink">
+              Listing Checklist
+            </h3>
+            <p className="mt-1 text-xs text-muted">
+              Key fields for strong candidate visibility
+            </p>
+            <ul className="mt-4 space-y-2.5">
+              {readinessItems.map((item) => (
+                <li
+                  key={item.label}
+                  className="flex items-center gap-2.5 text-xs font-medium"
+                >
+                  <span
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full transition-colors ${
+                      item.done
+                        ? "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200"
+                        : "bg-surface text-muted ring-1 ring-line"
+                    }`}
+                  >
+                    <Check className="h-3 w-3" />
+                  </span>
+                  <span
+                    className={
+                      item.done ? "text-ink font-semibold" : "text-muted"
+                    }
+                  >
+                    {item.label}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
         </aside>
@@ -639,6 +865,30 @@ function JobForm({ job }: { job?: Job }) {
 /* -------------------------------------------------------------------------- */
 /*                         Sub-components                                     */
 /* -------------------------------------------------------------------------- */
+
+function SectionHeading({
+  icon: Icon,
+  title,
+  subtitle,
+}: {
+  icon: typeof Briefcase;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+        <Icon className="h-4 w-4" />
+      </div>
+      <div>
+        <h2 className="text-base font-extrabold tracking-tight text-ink sm:text-lg">
+          {title}
+        </h2>
+        <p className="text-xs text-muted">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
 
 function AiAssistPanel({
   disabled,
@@ -656,23 +906,26 @@ function AiAssistPanel({
   onCancel: () => void;
 }) {
   return (
-    <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-5 ring-1 ring-brand-100/50">
+    <div className="rounded-2xl border border-brand-200/80 bg-gradient-to-r from-brand-50/80 via-brand-50/45 to-indigo-50/50 p-5 shadow-2xs">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-brand-700 shadow-2xs ring-1 ring-brand-100">
               <Sparkles className="h-4 w-4" />
             </span>
-            <h3 className="text-sm font-bold text-ink">
-              AI Job Description Assistant
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-ink">
+                AI Job Description Assistant
+              </h3>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-muted leading-relaxed">
+          <p className="mt-2 text-xs leading-relaxed text-muted">
             Quickly generate professional descriptions, requirements, and
             responsibilities using your title, skills (1–{MAX_AI_SKILLS}),
             experience level, and employment type.
           </p>
         </div>
+
         <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"
@@ -680,32 +933,49 @@ function AiAssistPanel({
             size="sm"
             disabled={disabled}
             onClick={onGenerate}
-            className="gap-1.5 bg-white"
+            className="gap-1.5 border-brand-200 bg-white font-bold text-brand-700 shadow-2xs hover:bg-brand-50"
           >
             {pending ? (
               <>
-                <LoaderCircle className="h-4 w-4 animate-spin" /> Generating...
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+                Generating...
               </>
             ) : (
               <>
-                <Sparkles className="h-3.5 w-3.5 text-brand-600" /> Generate
-                with AI
+                <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                Generate with AI
               </>
             )}
           </Button>
           {pending ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onCancel}
+              className="gap-1 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            >
+              <Square className="h-3 w-3 fill-current" />
               Stop
             </Button>
           ) : null}
         </div>
       </div>
+
       {hint && !pending ? (
-        <p className="mt-3 text-xs font-medium text-amber-700">{hint}</p>
+        <p className="mt-3 flex items-center gap-1.5 rounded-xl border border-amber-200/70 bg-amber-50/80 px-3 py-2 text-xs font-medium text-amber-800">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span>{hint}</span>
+        </p>
       ) : null}
+
       {notice ? (
-        <p role="status" className="mt-3 text-xs font-semibold text-brand-700">
-          {notice}
+        <p
+          role="status"
+          className="mt-3 flex items-center gap-1.5 rounded-xl border border-brand-200/70 bg-white/90 px-3 py-2 text-xs font-semibold text-brand-700"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+          <span>{notice}</span>
         </p>
       ) : null}
     </div>
@@ -782,44 +1052,61 @@ function SkillsPicker({
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-surface/30 p-4">
-      <div className="flex min-h-[3rem] flex-wrap gap-2">
+    <div className="rounded-2xl border border-line/90 bg-surface/40 p-4 sm:p-5">
+      {/* Selected Skill Chips */}
+      <div className="flex min-h-[3.25rem] flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-white p-3">
         {selectedSkills.length === 0 ? (
-          <span className="self-center text-sm text-muted">
-            No skills selected yet
+          <span className="px-1 text-xs text-muted">
+            No skills selected yet — search below to add required skills
           </span>
         ) : (
           selectedSkills.map((skill) => (
             <span
               key={skill._id}
-              className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100"
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 py-1 pr-2 pl-3 text-xs font-bold text-brand-700 ring-1 ring-brand-200/80"
             >
-              {skill.name}
+              <span>{skill.name}</span>
               <button
                 type="button"
                 aria-label={`Remove ${skill.name}`}
-                className="grid h-4 w-4 place-items-center rounded-full text-brand-700/70 hover:bg-brand-100 hover:text-brand-700"
+                className="grid h-4 w-4 place-items-center rounded-full text-brand-700/75 transition-colors hover:bg-brand-200/70 hover:text-brand-900"
                 onClick={() => remove(skill._id)}
               >
-                ×
+                <X className="h-3 w-3" />
               </button>
             </span>
           ))
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <div className="flex-1">
+      {/* Search & Counter Bar */}
+      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search skills to add..."
             disabled={atMax}
+            className="pr-9 pl-10"
           />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear skill search"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-muted hover:bg-surface hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
+
         <span
-          className={`shrink-0 text-xs font-semibold ${
-            atMax ? "text-amber-700" : "text-muted"
+          className={`inline-flex shrink-0 items-center justify-center rounded-xl border px-3 py-2 text-xs font-bold ${
+            atMax
+              ? "border-amber-200 bg-amber-50 text-amber-800"
+              : "border-line/80 bg-white text-muted"
           }`}
         >
           {value.length}/{max} selected
@@ -827,31 +1114,36 @@ function SkillsPicker({
       </div>
 
       {atMax ? (
-        <p className="mt-2 text-xs font-medium text-amber-700">
-          You have reached the maximum limit of {max} skills.
+        <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-amber-700">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>You have reached the maximum limit of {max} skills.</span>
         </p>
       ) : null}
 
-      <div className="mt-3 max-h-48 overflow-y-auto rounded-xl border border-line bg-white shadow-sm">
+      {/* Available Skills List */}
+      <div className="mt-3 max-h-52 overflow-y-auto rounded-xl border border-line/90 bg-white shadow-2xs">
         {filtered.length === 0 ? (
-          <p className="px-4 py-3 text-xs text-muted">
+          <p className="px-4 py-4 text-center text-xs text-muted">
             {query.trim()
               ? "No matching skills found."
               : "All available skills selected."}
           </p>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line/60">
             {filtered.map((skill) => (
               <li key={skill._id}>
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors hover:bg-brand-50/60 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="group flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors hover:bg-brand-50/55 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={atMax}
                   onClick={() => add(skill._id)}
                 >
-                  <span className="font-medium text-ink">{skill.name}</span>
-                  <span className="text-xs font-semibold text-brand-700">
-                    + Add
+                  <span className="font-semibold text-ink group-hover:text-brand-700">
+                    {skill.name}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-brand-100 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                    <Plus className="h-3 w-3" />
+                    Add
                   </span>
                 </button>
               </li>

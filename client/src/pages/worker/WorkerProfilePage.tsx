@@ -1,11 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   Briefcase,
-  FileText, // ✅ UNCOMMENTED
+  Check,
+  CheckCircle2,
+  Eye,
+  FileText,
   GraduationCap,
+  Link2,
+  Loader2,
   Plus,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
+  User,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -89,6 +99,29 @@ const getSkillDisplayName = (
   skillId: string,
   skillList: Array<{ _id: string; name: string }>,
 ) => skillList.find((skill) => skill._id === skillId)?.name ?? "Unknown skill";
+
+const SECTION_LINKS = [
+  { id: "section-basic", label: "Basic Info" },
+  { id: "section-links", label: "Links & Salary" },
+  { id: "section-skills", label: "Skills & Category" },
+  { id: "section-preferences", label: "Preferences" },
+  { id: "section-education", label: "Education" },
+  { id: "section-experience", label: "Experience" },
+];
+
+const JOB_TYPE_LABELS: Record<EmploymentType, string> = {
+  "full-time": "Full-time",
+  "part-time": "Part-time",
+  contract: "Contract",
+  internship: "Internship",
+  freelance: "Freelance",
+};
+
+const WORK_TYPE_LABELS: Record<"onsite" | "remote" | "hybrid", string> = {
+  onsite: "On-site",
+  remote: "Remote",
+  hybrid: "Hybrid",
+};
 
 function profileToForm(
   profile: WorkerProfile | null,
@@ -193,8 +226,10 @@ function WorkerProfileEditor({
   const setUser = useAuthStore((s) => s.setUser);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [fullName, setFullName] = useState(user?.fullName ?? "");
+  const [skillSearchQuery, setSkillSearchQuery] = useState("");
   const [categorySearchQuery, setCategorySearchQuery] = useState("");
   const [form, setForm] = useState<WorkerFormState>(() =>
     profileToForm(profile, user?.location),
@@ -210,7 +245,6 @@ function WorkerProfileEditor({
     queryFn: () => catalogService.categories().then((r) => r.data ?? []),
   });
 
-  // ✅ UNCOMMENTED: resumes query
   const resumes = useQuery({
     queryKey: queryKeys.resumes,
     queryFn: () => resumeService.list().then((r) => r.data ?? []),
@@ -375,46 +409,60 @@ function WorkerProfileEditor({
       return workerService.create(payload);
     },
     onSuccess: (res) => {
+      setMessageType("success");
       setMessage("Profile saved successfully.");
       queryClient.setQueryData(queryKeys.worker, res.data);
       void queryClient.invalidateQueries({ queryKey: queryKeys.worker });
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes });
       onProfileSaved();
     },
-    onError: (error: Error) => setMessage(error.message),
+    onError: (error: Error) => {
+      setMessageType("error");
+      setMessage(error.message);
+    },
   });
 
   const upload = useMutation({
     mutationFn: (file: File) => resumeService.upload(file),
     onSuccess: () => {
+      setMessageType("success");
       setMessage("Resume uploaded.");
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes });
       void queryClient.invalidateQueries({ queryKey: queryKeys.worker });
     },
-    onError: (error: Error) => setMessage(error.message),
+    onError: (error: Error) => {
+      setMessageType("error");
+      setMessage(error.message);
+    },
   });
 
-  // ✅ UNCOMMENTED: replaceResume mutation
   const replaceResume = useMutation({
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       resumeService.replace(id, file),
     onSuccess: () => {
+      setMessageType("success");
       setMessage("Resume replaced.");
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes });
       void queryClient.invalidateQueries({ queryKey: queryKeys.worker });
     },
-    onError: (error: Error) => setMessage(error.message),
+    onError: (error: Error) => {
+      setMessageType("error");
+      setMessage(error.message);
+    },
   });
 
-  // ✅ UNCOMMENTED: removeResume mutation
   const removeResume = useMutation({
     mutationFn: (id: string) => resumeService.remove(id),
     onSuccess: () => {
+      setMessageType("success");
       setMessage("Resume deleted.");
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes });
       void queryClient.invalidateQueries({ queryKey: queryKeys.worker });
     },
-    onError: (error: Error) => setMessage(error.message),
+    onError: (error: Error) => {
+      setMessageType("error");
+      setMessage(error.message);
+    },
   });
 
   if (skillList.isLoading || categoryList.isLoading) {
@@ -448,13 +496,13 @@ function WorkerProfileEditor({
 
   if (viewMode === "preview" && profile && user) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8 lg:px-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
-              Preview Mode
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-700 ring-1 ring-brand-100">
+              <Eye className="h-3.5 w-3.5" /> Preview Mode
             </span>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
               Employer Profile Preview
             </h1>
             <p className="mt-1 text-sm text-muted">
@@ -474,52 +522,109 @@ function WorkerProfileEditor({
     );
   }
 
+  const filteredSkills = (skillList.data ?? []).filter(
+    (skill) =>
+      !skillSearchQuery.trim() ||
+      skill.name.toLowerCase().includes(skillSearchQuery.toLowerCase()),
+  );
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 lg:px-8">
+      {/* Top Page Hero Header */}
+      <header className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-brand-700 ring-1 ring-brand-100">
+              Candidate Dashboard
+            </span>
+            <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+              Worker Profile
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted">
+              Keep your details updated to match job opportunities and
+              application requirements.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[180px] rounded-2xl border border-line/80 bg-surface/40 px-4 py-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-muted">Completion</span>
+                <span className="font-bold text-brand-700">
+                  {profileCompletion}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-line/70">
+                <div
+                  className="h-full rounded-full bg-brand-600 transition-all duration-500"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, profileCompletion))}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {profile ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setViewMode("preview")}
+              >
+                <Eye className="h-4 w-4" />
+                Preview Profile
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Quick-Jump Section Navigation */}
+        <nav
+          aria-label="Profile sections"
+          className="mt-6 flex items-center gap-2 overflow-x-auto border-t border-line/80 pt-4 pb-1"
+        >
+          {SECTION_LINKS.map((item) => (
+            <a
+              key={item.id}
+              href={`#${item.id}`}
+              className="shrink-0 rounded-full border border-line/80 bg-surface/40 px-3.5 py-1.5 text-xs font-semibold text-muted transition-all hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700"
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+      </header>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_350px] lg:items-start">
         {/* Main Editor Form */}
         <form
-          className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-10 space-y-10"
+          className="space-y-6"
           onSubmit={(event) => {
             event.preventDefault();
             saveProfile.mutate();
           }}
         >
-          {/* Header Section */}
-          <div className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
-                Candidate Dashboard
-              </span>
-              <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-                Worker Profile
-              </h1>
-              <p className="mt-1 text-sm text-muted">
-                Keep your details updated to match job opportunities and
-                application requirements.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              {profile ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setViewMode("preview")}
-                >
-                  Preview Profile
-                </Button>
-              ) : null}
-              <div className="rounded-full bg-brand-50 px-3.5 py-1.5 text-xs font-bold text-brand-700 ring-1 ring-brand-100">
-                {profileCompletion}% Complete
+          {/* Section 1: Basic Information */}
+          <section
+            id="section-basic"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex items-start gap-3.5 border-b border-line/80 pb-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                <User className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Basic Information
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Your identity, current location, and headline overview.
+                </p>
               </div>
             </div>
-          </div>
 
-          {/* Section 1: Basic Information */}
-          <div className="space-y-6">
-            <h2 className="text-base font-bold text-ink">Basic Information</h2>
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Full name">
                 <Input
                   value={fullName}
@@ -551,15 +656,34 @@ function WorkerProfileEditor({
                 placeholder="Write a short summary about your background, career goals, and core strengths..."
                 className="resize-y"
               />
+              <div className="mt-1.5 flex justify-end">
+                <span className="text-[11px] text-muted">
+                  {form.professionalSummary.length} characters
+                </span>
+              </div>
             </Field>
-          </div>
+          </section>
 
           {/* Section 2: Online Profiles & Financial Expectations */}
-          <div className="space-y-6 pt-6 border-t border-line">
-            <h2 className="text-base font-bold text-ink">
-              Links & Availability
-            </h2>
-            <div className="grid gap-6 sm:grid-cols-2">
+          <section
+            id="section-links"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex items-start gap-3.5 border-b border-line/80 pb-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                <Link2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Links & Availability
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Portfolio URLs, start availability, and target salary range.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Website URL">
                 <Input
                   type="url"
@@ -631,28 +755,54 @@ function WorkerProfileEditor({
                 />
               </Field>
             </div>
-          </div>
+          </section>
 
           {/* Section 3: Skills & Category */}
-          <div className="space-y-6 pt-6 border-t border-line">
-            <h2 className="text-base font-bold text-ink">
-              Skills & Classification
-            </h2>
+          <section
+            id="section-skills"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex items-start gap-3.5 border-b border-line/80 pb-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Skills & Classification
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Highlight your technical strengths and primary role category.
+                </p>
+              </div>
+            </div>
 
             {/* Skills Multi-select */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <label className="text-sm font-semibold text-ink">Skills</label>
                 {form.skills.length > 0 ? (
-                  <span className="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full ring-1 ring-brand-100">
+                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
                     {form.skills.length} selected
                   </span>
                 ) : null}
               </div>
 
-              <div className="rounded-2xl border border-line bg-surface/30 p-4">
-                <div className="flex flex-wrap gap-2">
-                  {(skillList.data ?? []).map((skill) => {
+              <div className="space-y-3 rounded-2xl border border-line bg-surface/30 p-4">
+                {/* Search input for quick filtering */}
+                {(skillList.data ?? []).length > 8 ? (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                    <Input
+                      value={skillSearchQuery}
+                      onChange={(e) => setSkillSearchQuery(e.target.value)}
+                      placeholder="Filter skills..."
+                      className="bg-white pl-8 text-xs"
+                    />
+                  </div>
+                ) : null}
+
+                <div className="flex max-h-52 flex-wrap gap-2 overflow-y-auto pr-1">
+                  {filteredSkills.map((skill) => {
                     const isSelected = form.skills.some(
                       (s) => s.skillId === skill._id,
                     );
@@ -661,19 +811,28 @@ function WorkerProfileEditor({
                         key={skill._id}
                         type="button"
                         onClick={() => toggleSkill(skill._id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
                           isSelected
                             ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200 shadow-sm"
                             : "border border-line bg-white text-muted hover:border-brand-300 hover:text-ink"
                         }`}
                       >
+                        {isSelected ? (
+                          <Check className="h-3 w-3 text-brand-700" />
+                        ) : null}
                         {skill.name}
-                        {isSelected ? <X className="h-3 w-3" /> : null}
+                        {isSelected ? (
+                          <X className="ml-0.5 h-3 w-3 opacity-70" />
+                        ) : null}
                       </button>
                     );
                   })}
-                  {(skillList.data ?? []).length === 0 ? (
-                    <p className="text-xs text-muted">No skills available.</p>
+                  {filteredSkills.length === 0 ? (
+                    <p className="text-xs text-muted">
+                      {skillSearchQuery
+                        ? "No matching skills found."
+                        : "No skills available."}
+                    </p>
                   ) : null}
                 </div>
               </div>
@@ -686,13 +845,13 @@ function WorkerProfileEditor({
                   Category
                 </label>
                 {selectedCategoryId ? (
-                  <span className="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full ring-1 ring-brand-100">
+                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
                     1 selected
                   </span>
                 ) : null}
               </div>
 
-              <div className="rounded-2xl border border-line bg-surface/30 p-4 space-y-3">
+              <div className="space-y-3 rounded-2xl border border-line bg-surface/30 p-4">
                 {/* Selected Category Pill Display */}
                 {selectedCategoryId ? (
                   <div className="flex min-h-[2rem] items-center gap-2">
@@ -706,11 +865,12 @@ function WorkerProfileEditor({
                           key={selectedCat._id}
                           className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100"
                         >
+                          <Check className="h-3 w-3" />
                           {selectedCat.name}
                           <button
                             type="button"
                             aria-label={`Remove ${selectedCat.name}`}
-                            className="grid h-4 w-4 place-items-center rounded-full text-brand-700/70 hover:bg-brand-100 hover:text-brand-700"
+                            className="grid h-4 w-4 place-items-center rounded-full text-brand-700/70 transition-colors hover:bg-brand-100 hover:text-brand-700"
                             onClick={() => selectCategory("")}
                           >
                             ×
@@ -727,15 +887,16 @@ function WorkerProfileEditor({
 
                 {/* Input Search */}
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                     <Input
                       value={categorySearchQuery ?? ""}
                       onChange={(e) => setCategorySearchQuery?.(e.target.value)}
                       placeholder="Search categories..."
-                      className="w-full bg-white text-xs"
+                      className="w-full bg-white pl-8 text-xs"
                     />
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-muted">
+                  <span className="shrink-0 rounded-md bg-white px-2 py-1 text-xs font-semibold text-muted ring-1 ring-line">
                     {selectedCategoryId ? "1/1" : "0/1"}
                   </span>
                 </div>
@@ -770,20 +931,30 @@ function WorkerProfileEditor({
                             <li key={category._id}>
                               <button
                                 type="button"
-                                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs transition-colors hover:bg-brand-50/50"
+                                className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-xs transition-colors ${
+                                  isSelected
+                                    ? "bg-brand-50/70"
+                                    : "hover:bg-brand-50/40"
+                                }`}
                                 onClick={() => selectCategory(category._id)}
                               >
                                 <span
                                   className={`font-medium ${
                                     isSelected
-                                      ? "text-brand-700 font-bold"
+                                      ? "font-bold text-brand-700"
                                       : "text-ink"
                                   }`}
                                 >
                                   {category.name}
                                 </span>
-                                <span className="text-[11px] font-semibold text-brand-700">
-                                  {isSelected ? "Selected" : "+ Select"}
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700">
+                                  {isSelected ? (
+                                    <>
+                                      <Check className="h-3 w-3" /> Selected
+                                    </>
+                                  ) : (
+                                    "+ Select"
+                                  )}
                                 </span>
                               </button>
                             </li>
@@ -795,11 +966,26 @@ function WorkerProfileEditor({
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Section 4: Work Preferences */}
-          <div className="space-y-6 pt-6 border-t border-line">
-            <h2 className="text-base font-bold text-ink">Work Preferences</h2>
+          <section
+            id="section-preferences"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex items-start gap-3.5 border-b border-line/80 pb-5">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                <SlidersHorizontal className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Work Preferences
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Employment structures, workplace settings, and preferred cities.
+                </p>
+              </div>
+            </div>
 
             <div className="space-y-3">
               <label className="text-sm font-semibold text-ink">
@@ -814,26 +1000,30 @@ function WorkerProfileEditor({
                     "internship",
                     "freelance",
                   ] as EmploymentType[]
-                ).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      form.preferredJobTypes.includes(type)
-                        ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200 shadow-sm"
-                        : "border border-line bg-white text-muted hover:border-brand-300 hover:text-ink"
-                    }`}
-                    onClick={() =>
-                      toggleValue(
-                        type,
-                        form.preferredJobTypes,
-                        "preferredJobTypes",
-                      )
-                    }
-                  >
-                    {type}
-                  </button>
-                ))}
+                ).map((type) => {
+                  const active = form.preferredJobTypes.includes(type);
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                        active
+                          ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200 shadow-sm"
+                          : "border border-line bg-white text-muted hover:border-brand-300 hover:text-ink"
+                      }`}
+                      onClick={() =>
+                        toggleValue(
+                          type,
+                          form.preferredJobTypes,
+                          "preferredJobTypes",
+                        )
+                      }
+                    >
+                      {active ? <Check className="h-3.5 w-3.5" /> : null}
+                      {JOB_TYPE_LABELS[type]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -846,26 +1036,30 @@ function WorkerProfileEditor({
                   ["onsite", "remote", "hybrid"] as Array<
                     "onsite" | "remote" | "hybrid"
                   >
-                ).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      form.preferredWorkTypes.includes(type)
-                        ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200 shadow-sm"
-                        : "border border-line bg-white text-muted hover:border-brand-300 hover:text-ink"
-                    }`}
-                    onClick={() =>
-                      toggleValue(
-                        type,
-                        form.preferredWorkTypes,
-                        "preferredWorkTypes",
-                      )
-                    }
-                  >
-                    {type}
-                  </button>
-                ))}
+                ).map((type) => {
+                  const active = form.preferredWorkTypes.includes(type);
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                        active
+                          ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200 shadow-sm"
+                          : "border border-line bg-white text-muted hover:border-brand-300 hover:text-ink"
+                      }`}
+                      onClick={() =>
+                        toggleValue(
+                          type,
+                          form.preferredWorkTypes,
+                          "preferredWorkTypes",
+                        )
+                      }
+                    >
+                      {active ? <Check className="h-3.5 w-3.5" /> : null}
+                      {WORK_TYPE_LABELS[type]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -886,15 +1080,27 @@ function WorkerProfileEditor({
                 className="resize-y"
               />
             </Field>
-          </div>
+          </section>
 
           {/* Section 5: Education Section */}
-          <div className="space-y-6 pt-6 border-t border-line">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                <GraduationCap className="h-5 w-5 text-brand-600" /> Education
-                History
-              </h2>
+          <section
+            id="section-education"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 pb-5">
+              <div className="flex items-start gap-3.5">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                  <GraduationCap className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-ink">
+                    Education History
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Academic degrees, certifications, and institutions.
+                  </p>
+                </div>
+              </div>
               <Button
                 type="button"
                 variant="secondary"
@@ -906,20 +1112,25 @@ function WorkerProfileEditor({
               </Button>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-5">
               {form.education.map((education, index) => (
                 <div
                   key={`education-${index}`}
-                  className="rounded-2xl border border-line/80 bg-surface/20 p-5 space-y-4"
+                  className="space-y-4 rounded-2xl border border-line/80 bg-surface/25 p-5 transition-colors hover:border-line"
                 >
                   <div className="flex items-center justify-between border-b border-line/60 pb-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      Education #{index + 1}
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">
+                        {index + 1}
+                      </span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                        Education #{index + 1}
+                      </span>
+                    </div>
                     {form.education.length > 1 ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
                         onClick={() => removeEducation(index)}
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Remove
@@ -1028,14 +1239,27 @@ function WorkerProfileEditor({
                 </div>
               ))}
             </div>
-          </div>
+          </section>
 
           {/* Section 6: Experience Section */}
-          <div className="space-y-6 pt-6 border-t border-line">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-ink">
-                <Briefcase className="h-5 w-5 text-brand-600" /> Work Experience
-              </h2>
+          <section
+            id="section-experience"
+            className="scroll-mt-6 space-y-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 sm:p-8"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 pb-5">
+              <div className="flex items-start gap-3.5">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                  <Briefcase className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-ink">
+                    Work Experience
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Previous roles, companies, and notable accomplishments.
+                  </p>
+                </div>
+              </div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1047,20 +1271,30 @@ function WorkerProfileEditor({
               </Button>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-5">
               {form.experience.map((experience, index) => (
                 <div
                   key={`experience-${index}`}
-                  className="rounded-2xl border border-line/80 bg-surface/20 p-5 space-y-4"
+                  className="space-y-4 rounded-2xl border border-line/80 bg-surface/25 p-5 transition-colors hover:border-line"
                 >
                   <div className="flex items-center justify-between border-b border-line/60 pb-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      Experience #{index + 1}
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-50 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">
+                        {index + 1}
+                      </span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                        Experience #{index + 1}
+                      </span>
+                      {experience.isCurrent ? (
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 ring-1 ring-brand-200">
+                          Current
+                        </span>
+                      ) : null}
+                    </div>
                     {form.experience.length > 1 ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
                         onClick={() => removeExperience(index)}
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Remove
@@ -1117,28 +1351,28 @@ function WorkerProfileEditor({
                         placeholder="e.g. Remote"
                       />
                     </Field>
-                    <div className="flex items-center gap-3 pt-6 md:pt-7">
-                      <input
-                        type="checkbox"
-                        id={`current-role-${index}`}
-                        checked={experience.isCurrent}
-                        onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            experience: prev.experience.map((item, i) =>
-                              i === index
-                                ? { ...item, isCurrent: e.target.checked }
-                                : item,
-                            ),
-                          }))
-                        }
-                        className="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
-                      />
+                    <div className="flex items-center pt-2 md:pt-7">
                       <label
                         htmlFor={`current-role-${index}`}
-                        className="text-xs font-medium text-ink cursor-pointer select-none"
+                        className="inline-flex cursor-pointer select-none items-center gap-2.5 rounded-xl border border-line/80 bg-white px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-brand-300"
                       >
-                        I currently work here
+                        <input
+                          type="checkbox"
+                          id={`current-role-${index}`}
+                          checked={experience.isCurrent}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              experience: prev.experience.map((item, i) =>
+                                i === index
+                                  ? { ...item, isCurrent: e.target.checked }
+                                  : item,
+                              ),
+                            }))
+                          }
+                          className="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+                        />
+                        <span>I currently work here</span>
                       </label>
                     </div>
                     <Field label="Start date">
@@ -1157,7 +1391,13 @@ function WorkerProfileEditor({
                         }
                       />
                     </Field>
-                    <Field label="End date">
+                    <Field
+                      label={
+                        experience.isCurrent
+                          ? "End date (Present)"
+                          : "End date"
+                      }
+                    >
                       <Input
                         type="date"
                         value={experience.endDate}
@@ -1198,55 +1438,100 @@ function WorkerProfileEditor({
                 </div>
               ))}
             </div>
-          </div>
+          </section>
 
-          {/* Footer Actions */}
-          <div className="flex flex-col gap-4 pt-6 border-t border-line sm:flex-row sm:items-center sm:justify-between">
+          {/* Sticky Footer Actions */}
+          <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-2xl border border-line bg-white/95 p-4 shadow-lg backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex-1">
+              {message ? (
+                <div
+                  role="status"
+                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                    messageType === "error"
+                      ? "border border-rose-200 bg-rose-50 text-rose-700"
+                      : "border border-brand-200 bg-brand-50 text-brand-700"
+                  }`}
+                >
+                  {messageType === "error" ? (
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-700" />
+                  )}
+                  <span>{message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMessage("")}
+                    aria-label="Dismiss notification"
+                    className="ml-1 opacity-70 hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted">
+                  Remember to save your changes before leaving this page.
+                </p>
+              )}
+            </div>
+
             <Button
               type="submit"
               disabled={saveProfile.isPending}
-              className="px-8 shadow-sm"
+              className="inline-flex items-center justify-center gap-2 px-8 shadow-sm"
             >
-              {saveProfile.isPending
-                ? "Saving changes..."
-                : profile
-                  ? "Save profile"
-                  : "Create profile"}
+              {saveProfile.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving changes...
+                </>
+              ) : profile ? (
+                "Save profile"
+              ) : (
+                "Create profile"
+              )}
             </Button>
-            {message ? (
-              <p className="text-sm font-medium text-brand-700">{message}</p>
-            ) : null}
           </div>
         </form>
 
         {/* Sidebar Resume Manager */}
         <aside className="space-y-6 lg:sticky lg:top-6">
-          <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80 space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-ink">Resumes</h2>
-              <p className="mt-1 text-xs text-muted leading-relaxed">
-                Upload or manage your resume files. Replacing a document
-                preserves your existing job applications.
-              </p>
+          <div className="space-y-5 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-line/80">
+            <div className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-ink">Resumes</h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Upload or manage your resume files. Replacing a document
+                  preserves your existing job applications.
+                </p>
+              </div>
             </div>
 
             {/* Upload Area */}
             <div>
               <label
                 htmlFor="worker-upload-resume"
-                className="group flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-brand-300 bg-brand-50/30 p-4 transition-colors hover:bg-brand-50/70"
+                className="group flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/30 px-4 py-6 text-center transition-all hover:border-brand-400 hover:bg-brand-50/70"
               >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand-700 shadow-sm transition-transform group-hover:scale-105">
-                  <Upload className="h-4 w-4" />
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm ring-1 ring-brand-100 transition-transform duration-200 group-hover:scale-105">
+                  {upload.isPending ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Upload className="h-5 w-5" />
+                  )}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-ink">
-                    Upload PDF or DOCX
+                <div>
+                  <span className="block text-xs font-bold text-ink">
+                    {upload.isPending
+                      ? "Uploading resume..."
+                      : "Click to upload PDF or DOCX"}
                   </span>
                   <span className="mt-0.5 block text-[11px] text-muted">
-                    Max file size: 5MB
+                    Maximum file size: 5MB
                   </span>
-                </span>
+                </div>
               </label>
               <input
                 id="worker-upload-resume"
@@ -1261,81 +1546,104 @@ function WorkerProfileEditor({
               />
             </div>
 
-            {/* ✅ ADDED: Resume List with replace & delete actions */}
-            {resumes.isLoading ? (
-              <p className="text-xs text-muted">Loading resumes...</p>
-            ) : resumes.isError ? (
-              <p className="text-xs text-rose-600">
-                {(resumes.error as Error)?.message ?? "Unable to load resumes."}
-              </p>
-            ) : (resumes.data ?? []).length === 0 ? (
-              <p className="text-xs text-muted">No resumes uploaded yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {(resumes.data ?? []).map((resume) => (
-                  <li
-                    key={resume._id}
-                    className="flex items-center gap-3 rounded-xl border border-line/70 bg-surface/30 px-3 py-2.5"
-                  >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-brand-700 shadow-sm">
-                      <FileText className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-ink">
-                        {resume.fileName ?? "Resume"}
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        {resume.mimeType?.toUpperCase() ?? "FILE"}
-                        {resume.size
-                          ? ` · ${(resume.size / 1024).toFixed(0)} KB`
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {/* Replace */}
-                      <label
-                        htmlFor={`replace-resume-${resume._id}`}
-                        className="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-brand-700 transition-colors hover:bg-brand-50"
-                        title="Replace resume"
-                      >
-                        <Upload className="h-3.5 w-3.5" />
-                      </label>
-                      <input
-                        id={`replace-resume-${resume._id}`}
-                        type="file"
-                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        className="sr-only"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) {
-                            replaceResume.mutate({ id: resume._id, file });
-                          }
-                          event.target.value = "";
-                        }}
-                      />
-                      {/* Delete */}
-                      <button
-                        type="button"
-                        className="grid h-7 w-7 place-items-center rounded-md text-rose-600 transition-colors hover:bg-rose-50"
-                        title="Delete resume"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Are you sure you want to delete this resume?",
-                            )
-                          ) {
-                            removeResume.mutate(resume._id);
-                          }
-                        }}
-                        disabled={removeResume.isPending}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {/* Resume List with replace & delete actions */}
+            <div className="space-y-2.5 border-t border-line/80 pt-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Uploaded Files
+                </span>
+                <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-muted">
+                  {(resumes.data ?? []).length}
+                </span>
+              </div>
+
+              {resumes.isLoading ? (
+                <div className="flex items-center gap-2 py-3 text-xs text-muted">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Loading resumes...</span>
+                </div>
+              ) : resumes.isError ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {(resumes.error as Error)?.message ??
+                    "Unable to load resumes."}
+                </p>
+              ) : (resumes.data ?? []).length === 0 ? (
+                <div className="rounded-2xl border border-line/70 bg-surface/30 px-4 py-5 text-center">
+                  <p className="text-xs font-medium text-muted">
+                    No resumes uploaded yet.
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-2.5">
+                  {(resumes.data ?? []).map((resume) => (
+                    <li
+                      key={resume._id}
+                      className="group flex items-center gap-3 rounded-2xl border border-line/80 bg-surface/30 p-3 transition-all hover:border-brand-200 hover:bg-white hover:shadow-sm"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand-700 shadow-sm ring-1 ring-line/70">
+                        <FileText className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-ink">
+                          {resume.fileName ?? "Resume"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {resume.mimeType?.toUpperCase() ?? "FILE"}
+                          {resume.size
+                            ? ` · ${(resume.size / 1024).toFixed(0)} KB`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {/* Replace */}
+                        <label
+                          htmlFor={`replace-resume-${resume._id}`}
+                          className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-brand-700 transition-colors hover:bg-brand-50"
+                          title="Replace resume"
+                        >
+                          {replaceResume.isPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="h-3.5 w-3.5" />
+                          )}
+                        </label>
+                        <input
+                          id={`replace-resume-${resume._id}`}
+                          type="file"
+                          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) {
+                              replaceResume.mutate({ id: resume._id, file });
+                            }
+                            event.target.value = "";
+                          }}
+                        />
+                        {/* Delete */}
+                        <button
+                          type="button"
+                          className="grid h-8 w-8 place-items-center rounded-lg text-rose-600 transition-colors hover:bg-rose-50"
+                          title="Delete resume"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Are you sure you want to delete this resume?",
+                              )
+                            ) {
+                              removeResume.mutate(resume._id);
+                            }
+                          }}
+                          disabled={removeResume.isPending}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </aside>
       </div>

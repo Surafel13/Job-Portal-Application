@@ -1,3 +1,4 @@
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 import { Logo } from "./Logo";
 
@@ -15,50 +16,58 @@ const FOOTER_LEGAL_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-12 border-t border-line bg-white">
-      <div className="mx-auto max-w-7xl px-4 py-8 lg:px-8">
-        <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+    <footer className="mt-16 border-t border-line/80 bg-gradient-to-b from-white to-surface/35">
+      <div className="mx-auto max-w-7xl px-4 pt-12 pb-8 sm:px-6 lg:px-8 lg:pt-14 lg:pb-10">
+        <div className="grid gap-10 md:grid-cols-12 md:gap-8">
           {/* Brand & Mission Column */}
-          <div className="max-w-xs space-y-2">
+          <div className="space-y-4 md:col-span-5 lg:col-span-6">
             <Logo />
-            <p className="text-xs text-muted leading-relaxed">
+            <p className="max-w-sm text-sm leading-relaxed text-muted">
               AI-powered career matching platform connecting talented
               professionals with top companies worldwide.
             </p>
+            <div className="pt-1">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
+                <Sparkles className="h-3.5 w-3.5" />
+                AI-Powered Career Matching
+              </span>
+            </div>
           </div>
 
           {/* Quick Navigation Links */}
-          <div className="flex flex-wrap gap-8 sm:gap-12 text-xs font-semibold">
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink">
+          <div className="grid grid-cols-2 gap-8 sm:max-w-md md:col-span-7 md:ml-auto md:w-full lg:col-span-6">
+            <div className="space-y-3.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
                 Platform
-              </span>
-              <ul className="space-y-1.5">
+              </h3>
+              <ul className="space-y-2.5">
                 {FOOTER_NAV_LINKS.map((link) => (
                   <li key={link.label}>
                     <Link
                       to={link.to}
-                      className="text-muted transition-colors hover:text-ink"
+                      className="group inline-flex items-center gap-1 text-sm font-medium text-muted transition-colors duration-200 hover:text-brand-700"
                     >
-                      {link.label}
+                      <span>{link.label}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
                     </Link>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink">
+            <div className="space-y-3.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
                 Resources
-              </span>
-              <ul className="space-y-1.5">
+              </h3>
+              <ul className="space-y-2.5">
                 {FOOTER_LEGAL_LINKS.map((link) => (
                   <li key={link.label}>
                     <Link
                       to={link.to}
-                      className="text-muted transition-colors hover:text-ink"
+                      className="group inline-flex items-center gap-1 text-sm font-medium text-muted transition-colors duration-200 hover:text-brand-700"
                     >
-                      {link.label}
+                      <span>{link.label}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
                     </Link>
                   </li>
                 ))}
@@ -68,9 +77,13 @@ export function Footer() {
         </div>
 
         {/* Bottom Bar & Copyright */}
-        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-line/60 pt-5 text-xs text-muted sm:flex-row">
+        <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-line/70 pt-6 text-xs text-muted sm:flex-row">
           <p>© {new Date().getFullYear()} JobVerse. All rights reserved.</p>
-          <p className="text-[11px]">
+          <p className="inline-flex items-center gap-2 text-xs font-medium text-muted">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-brand-600"
+            />
             Designed for seamless hiring and career growth.
           </p>
         </div>
