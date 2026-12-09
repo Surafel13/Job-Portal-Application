@@ -1,7 +1,7 @@
 import { ApiError } from "../../../utils/ApiError.js";
 import { RecommendationRepository } from "./recommendation.repository.js";
 import { recommendationJobPrompt } from "../prompt/remcommedation.prompt.js";
-import { gemini } from "../../../config/gemini.js";
+import { GEMINI_MODEL, gemini } from "../../../config/gemini.js";
 
 interface RecommendedJob {
   jobId: string;
@@ -54,7 +54,7 @@ export class RecommendationService {
       );
 
       const response = await gemini.models.generateContent({
-        model: "gemini-3.8-flash",
+        model: GEMINI_MODEL,
         contents: prompt,
       });
 

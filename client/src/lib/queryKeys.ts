@@ -26,4 +26,6 @@ export const queryKeys = {
   conversationMessages: (id: string) => ["conversation-messages", id] as const,
   unreadMessagesCount: ["conversations", "unread-count"] as const,
   conversationContacts: ["conversation-contacts"] as const,
+  supportConversations: ["support-chat", "conversations"] as const,
+  supportSuggestions: ["support-chat", "suggestions"] as const,
 };

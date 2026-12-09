@@ -11,6 +11,7 @@ import {
   Shield,
   UserRound,
   Users,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { NavLink, Outlet } from "react-router";
@@ -21,6 +22,7 @@ import { useAuthStore } from "../../store/authStore";
 import type { UserRole } from "../../types/models";
 import { Avatar } from "../ui/Avatar";
 import { Logo } from "./Logo";
+import { SupportLauncher } from "../support/SupportLauncher";
 
 interface NavItem {
   to: string;
@@ -39,6 +41,7 @@ function itemsFor(role?: UserRole): NavItem[] {
       { to: "/employer/jobs/new", icon: PlusCircle, label: "Post a Job" },
       { to: "/employer/applicants", icon: Users, label: "Applicants" },
       { to: "/messages", icon: MessageSquare, label: "Messages" },
+      { to: "/employer/support", icon: Sparkles, label: "AI Assistant" },
       { to: "/employer/settings", icon: Settings, label: "Settings" },
     ];
   }
@@ -67,6 +70,7 @@ function itemsFor(role?: UserRole): NavItem[] {
     { to: "/jobs", icon: Briefcase, label: "Find Jobs" },
     { to: "/worker/applications", icon: FileText, label: "Applications" },
     { to: "/messages", icon: MessageSquare, label: "Messages" },
+    { to: "/worker/support", icon: Sparkles, label: "AI Assistant" },
     { to: "/worker/settings", icon: Settings, label: "Settings" },
   ];
 }
@@ -186,6 +190,7 @@ export function DashboardLayout() {
           <Outlet />
         </main>
       </div>
+      <SupportLauncher />
     </div>
   );
 }

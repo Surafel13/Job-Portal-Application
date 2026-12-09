@@ -2,11 +2,16 @@ import type { Request, Response } from "express";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import sendResponse from "../../../utils/sendResponse.js";
 import { ApiError } from "../../../utils/ApiError.js";
-import logger from "../../../utils/logger.js";
 import { openSse } from "../../../utils/sse.js";
+import {
+  classifyGeminiFailure,
+  logGeminiFailure,
+  toGeminiApiError,
+} from "../gemini/geminiErrors.js";
 import jobDescriptionService, {
   type JobDescriptionService,
 } from "./jobDescription.service.js";
+import type { JobDescriptionStreamEvent } from "./jobDescription.interface.js";
 import type { GenerateJobDescriptionInput } from "./jobDescription.validation.js";
 
 type DescriptionService = Pick<
@@ -24,8 +29,6 @@ export class JobDescriptionController {
       if (!req.user) {
         throw new ApiError(401, "Authentication required.");
       }
-
-      console.log("Request body:", req.body);
 
       const result = await this.service.generate(
         req.user.userId,
@@ -59,40 +62,87 @@ export class JobDescriptionController {
       return;
     }
 
+    // Resolve the first event before committing HTTP 200. Upstream 429, 503,
+    // and timeouts then stay normal JSON responses instead of a silent SSE success.
+    let current: IteratorResult<JobDescriptionStreamEvent>;
+    try {
+      current = await events.next();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      throw asStreamApiError(error);
+    }
+
+    if (controller.signal.aborted) {
+      await events.return(undefined);
+      return;
+    }
+
+    if (current.done) {
+      throw new ApiError(
+        502,
+        "The AI service returned an empty response. Please try again.",
+      );
+    }
+
     const sse = openSse(res);
+    let terminal = false;
+
+    const canWrite = () => !res.writableEnded && !res.destroyed;
+
+    const sendError = (error: unknown) => {
+      if (!canWrite()) return;
+      const apiError = asStreamApiError(error);
+      terminal = true;
+      try {
+        sse.send("error", {
+          message: apiError.message,
+          statusCode: apiError.statusCode,
+        });
+      } catch {
+        // The socket can die between the status check and the write.
+        // close() in finally still ends the response.
+      }
+    };
 
     try {
-      for await (const event of events) {
+      while (!current.done) {
         if (controller.signal.aborted) break;
+        const event = current.value;
         if (event.type === "chunk") {
           sse.send("chunk", { text: event.text });
         } else {
+          terminal = true;
           sse.send("done", event.result);
         }
+        current = await events.next();
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
-        if (!(error instanceof ApiError)) {
-          logger.error(
-            `Unexpected job description stream error: ${
-              error instanceof Error
-                ? (error.stack ?? error.message)
-                : String(error)
-            }`,
-          );
-        }
-        sse.send("error", {
-          message:
-            error instanceof ApiError
-              ? error.message
-              : "Something went wrong while generating the description.",
-          statusCode: error instanceof ApiError ? error.statusCode : 500,
-        });
-      }
+      // HTTP 200 is already committed. A mid-stream generateContentStream
+      // failure must still surface as an SSE error before the socket closes.
+      // Client disconnect aborts the signal and the response is going away.
+      if (!controller.signal.aborted) sendError(error);
     } finally {
-      sse.close();
+      if (!terminal && !controller.signal.aborted && canWrite()) {
+        sendError(
+          new ApiError(
+            502,
+            "The AI stream ended unexpectedly. Please try again.",
+          ),
+        );
+      }
+      if (res.headersSent) sse.close();
+      await events.return(undefined).catch(() => undefined);
     }
   });
+}
+
+function asStreamApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  logGeminiFailure("Unexpected job description stream error", error, {
+    attempt: 1,
+    willRetry: false,
+  });
+  return toGeminiApiError(classifyGeminiFailure(error));
 }
 
 export const jobDescriptionController = new JobDescriptionController();

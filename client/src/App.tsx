@@ -18,6 +18,7 @@ import { JobsPage } from "./pages/JobsPage";
 import { LandingPage } from "./pages/LandingPage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SupportChatPage } from "./pages/support/SupportChatPage";
 import { InProgressPage } from "./pages/super-admin/InProgressPage";
 import { SuperAdminOverview } from "./pages/super-admin/SuperAdminOverview";
 import { UserRoleManagementPage } from "./pages/super-admin/UserRoleManagementPage";
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="/worker/profile" element={<WorkerProfilePage />} />
           <Route path="/worker/applications" element={<ApplicationsPage />} />
           <Route path="/worker/settings" element={<SettingsPage />} />
+          <Route path="/worker/support" element={<SupportChatPage />} />
         </Route>
       </Route>
 
@@ -70,6 +72,7 @@ export default function App() {
             element={<WorkerOverviewPage />}
           />
           <Route path="/employer/settings" element={<SettingsPage />} />
+          <Route path="/employer/support" element={<SupportChatPage />} />
         </Route>
       </Route>
 

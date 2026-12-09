@@ -1,6 +1,16 @@
 import { ApiError } from "../../../utils/ApiError.js";
-import logger from "../../../utils/logger.js";
 import EmployerRepository from "../../employer/employer.repository.js";
+import {
+  backoffDelayMs,
+  classifyGeminiFailure,
+  geminiHttpOptions,
+  GEMINI_MAX_ATTEMPTS,
+  logGeminiFailure,
+  retryTransient,
+  sleep,
+  toGeminiApiError,
+  type Sleep,
+} from "../gemini/geminiErrors.js";
 import {
   jobDescriptionPrompt,
   jobDescriptionSystemInstruction,
@@ -12,13 +22,13 @@ import type {
 import { parseGeneratedJobDescription } from "./jobDescription.parser.js";
 import type { GenerateJobDescriptionInput } from "./jobDescription.validation.js";
 
-// Same model string the recommendation service uses; change both together.
-const JOB_DESCRIPTION_MODEL = "gemini-3.8-flash";
+// Resolved from GEMINI_MODEL inside the Gemini calls below (default gemini-2.5-flash).
 
 const baseConfig = {
   systemInstruction: jobDescriptionSystemInstruction,
   responseMimeType: "application/json",
   temperature: 0.6,
+  httpOptions: geminiHttpOptions,
 };
 
 type TextGenerator = (
@@ -28,13 +38,18 @@ type TextGenerator = (
 export type TextStreamer = (
   input: GenerateJobDescriptionInput,
   signal?: AbortSignal,
-) => AsyncIterable<string>;
+) => AsyncIterable<string> | Promise<AsyncIterable<string>>;
+
+export type JobDescriptionDeps = {
+  sleep?: Sleep;
+  maxAttempts?: number;
+};
 
 const generateWithGemini: TextGenerator = async (input) => {
-  const { gemini } = await import("../../../config/gemini.js");
+  const { gemini, GEMINI_MODEL } = await import("../../../config/gemini.js");
 
   const response = await gemini.models.generateContent({
-    model: JOB_DESCRIPTION_MODEL,
+    model: GEMINI_MODEL,
     contents: jobDescriptionPrompt(input),
     config: baseConfig,
   });
@@ -42,20 +57,28 @@ const generateWithGemini: TextGenerator = async (input) => {
   return response.text;
 };
 
-const streamWithGemini: TextStreamer = async function* (input, signal) {
-  const { gemini } = await import("../../../config/gemini.js");
+const streamWithGemini: TextStreamer = async (input, signal) => {
+  const { gemini, GEMINI_MODEL } = await import("../../../config/gemini.js");
 
   const stream = await gemini.models.generateContentStream({
-    model: JOB_DESCRIPTION_MODEL,
+    model: GEMINI_MODEL,
     contents: jobDescriptionPrompt(input),
     config: { ...baseConfig, ...(signal ? { abortSignal: signal } : {}) },
   });
 
-  for await (const chunk of stream) {
-    if (signal?.aborted) return;
-    const text = chunk.text;
-    if (text) yield text;
-  }
+  return (async function* () {
+    try {
+      for await (const chunk of stream) {
+        if (signal?.aborted) return;
+        const text = chunk.text;
+        if (text) yield text;
+      }
+    } catch (error) {
+      // Client disconnect aborts the request; that is not a stream failure.
+      if (signal?.aborted) return;
+      throw error;
+    }
+  })();
 };
 
 export class JobDescriptionService {
@@ -63,6 +86,7 @@ export class JobDescriptionService {
     private readonly employerRepository = new EmployerRepository(),
     private readonly generateText: TextGenerator = generateWithGemini,
     private readonly streamText: TextStreamer = streamWithGemini,
+    private readonly deps: JobDescriptionDeps = {},
   ) {}
 
   private async assertVerifiedEmployer(userId: string): Promise<void> {
@@ -100,22 +124,11 @@ export class JobDescriptionService {
     await this.assertVerifiedEmployer(userId);
     const prepared = this.dedupeSkills(input);
 
-    let text: string | undefined;
-    try {
-      text = await this.generateText(prepared);
-    } catch (error) {
-      logger.error(
-        `Job description generation failed: ${
-          error instanceof Error
-            ? (error.stack ?? error.message)
-            : String(error)
-        }`,
-      );
-      throw new ApiError(
-        502,
-        "The AI service is unavailable right now. Please try again.",
-      );
-    }
+    const text = await retryTransient(() => this.generateText(prepared), {
+      maxAttempts: this.deps.maxAttempts ?? GEMINI_MAX_ATTEMPTS,
+      sleep: this.deps.sleep,
+      scope: "Job description generation",
+    });
 
     if (!text) {
       throw new ApiError(
@@ -146,27 +159,49 @@ export class JobDescriptionService {
     input: GenerateJobDescriptionInput,
     signal?: AbortSignal,
   ): AsyncGenerator<JobDescriptionStreamEvent, void, undefined> {
+    const maxAttempts = this.deps.maxAttempts ?? GEMINI_MAX_ATTEMPTS;
+    const wait = this.deps.sleep ?? sleep;
     let text = "";
+    let attempt = 0;
 
-    try {
-      for await (const piece of this.streamText(input, signal)) {
+    while (attempt < maxAttempts) {
+      attempt += 1;
+      try {
+        const iterable = await Promise.resolve(this.streamText(input, signal));
+        for await (const piece of iterable) {
+          if (signal?.aborted) return;
+          if (!piece) continue;
+          text += piece;
+          yield { type: "chunk", text: piece };
+        }
+        break;
+      } catch (error) {
         if (signal?.aborted) return;
-        text += piece;
-        yield { type: "chunk", text: piece };
+        if (error instanceof ApiError) throw error;
+
+        const failure = classifyGeminiFailure(error, {
+          callerAborted: signal?.aborted ?? false,
+        });
+        // A partial stream cannot be retried without duplicating text already sent.
+        const willRetry =
+          failure.retryable && text.length === 0 && attempt < maxAttempts;
+        logGeminiFailure("Job description streaming", error, {
+          attempt,
+          willRetry,
+        });
+        if (!willRetry) throw toGeminiApiError(failure);
+
+        try {
+          const delay = Math.min(
+            2_000,
+            Math.max(backoffDelayMs(attempt), failure.retryAfterMs ?? 0),
+          );
+          await wait(delay, signal);
+        } catch {
+          if (signal?.aborted) return;
+          throw toGeminiApiError(failure);
+        }
       }
-    } catch (error) {
-      if (signal?.aborted) return;
-      logger.error(
-        `Job description streaming failed: ${
-          error instanceof Error
-            ? (error.stack ?? error.message)
-            : String(error)
-        }`,
-      );
-      throw new ApiError(
-        502,
-        "The AI service is unavailable right now. Please try again.",
-      );
     }
 
     if (signal?.aborted) return;

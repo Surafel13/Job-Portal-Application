@@ -2,6 +2,32 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
 import type { RequestHandler } from "express";
 
+export const supportChatBurstRateLimitMiddleware: RequestHandler = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 12,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? ""),
+  message: {
+    success: false,
+    statusCode: 429,
+    message: "You are sending messages too quickly. Please wait a moment.",
+  },
+});
+
+export const supportChatHourlyRateLimitMiddleware: RequestHandler = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? ""),
+  message: {
+    success: false,
+    statusCode: 429,
+    message: "Hourly AI assistant limit reached. Please try again later.",
+  },
+});
+
 const rateLimitMiddleware: RequestHandler = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
