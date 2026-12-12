@@ -1,3 +1,4 @@
+import moderationRouter from "../modules/moderation/moderation.route.js"
 import { Router } from "express"
 import authRouter from "../modules/auth/auth.route.js"
 import userRouter from "../modules/user/user.route.js"
@@ -50,4 +51,6 @@ router.use("/recommendation", recommendationRouter)
 router.use("/semantic-search", semanticSearchRouter)
 router.use("/job-description", jobDescriptionRouter);
 router.use("/support-chat", supportChatRouter);
+router.use("/moderation", moderationRouter)
+
 export default router

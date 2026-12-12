@@ -1,3 +1,4 @@
+import { ModerationPage } from "./pages/admin/ModerationPage";
 import { Navigate, Route, Routes } from "react-router";
 import { DashboardLayout } from "./components/layout/DashboardLayout";
 import { PublicLayout } from "./components/layout/PublicLayout";
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/admin/settings" element={<SettingsPage />} />
           <Route path="/admin/jobs" element={<AdminJobsPage />} />
           <Route path="/admin/reports" element={<AdminReportsPage />} />
+          <Route path="/admin/moderation" element={<ModerationPage />} />
         </Route>
       </Route>
 

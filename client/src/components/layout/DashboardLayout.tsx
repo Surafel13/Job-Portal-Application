@@ -68,6 +68,7 @@ function itemsFor(role?: UserRole): NavItem[] {
       { to: "/admin/companies", icon: Briefcase, label: "Employers" },
       { to: "/admin/jobs", icon: Briefcase, label: "Jobs" },
       { to: "/admin/reports", icon: Flag, label: "Reports" },
+      { to: "/admin/moderation", icon: Shield, label: "AI moderation" },
       { to: "/messages", icon: Bell, label: "Alerts" },
       { to: "/admin/settings", icon: Shield, label: "Settings" },
     ];

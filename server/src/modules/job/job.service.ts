@@ -1,3 +1,4 @@
+import moderationService from "../moderation/moderation.service.js";
 import { Types } from "mongoose";
 import { ApiError } from "../../utils/ApiError.js";
 import jobRepository from "./job.repository.js";
@@ -173,6 +174,7 @@ export class JobService {
 
     const job = await jobRepository.create(jobData);
     await this.syncJobEmbedding(job);
+    void moderationService.analyze(job);
     return job;
   }
 
@@ -303,6 +305,7 @@ export class JobService {
     }
 
     await this.syncJobEmbedding(job);
+    void moderationService.analyze(job);
     return job;
   }
 
@@ -369,6 +372,7 @@ export class JobService {
       throw new ApiError(404, "Job not found.");
     }
 
+    if (status === "published") void moderationService.analyze(job);
     return job;
   }
 

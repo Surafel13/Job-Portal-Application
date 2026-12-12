@@ -33,6 +33,7 @@ export const superAdminNav: SuperAdminNavItem[] = [
     planned: [],
     backend: "",
   },
+  { key: "moderation", to: "/admin/moderation", label: "AI Moderation", icon: Flag, ready: true, description: "Review AI-flagged jobs.", planned: [], backend: "" },
   {
     key: "users",
     to: "/super-admin/users",
