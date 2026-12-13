@@ -1,13 +1,16 @@
 import nodemailer from "nodemailer";
+import env from "../config/env.js";
 
 const transporter = nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: Number(process.env.EMAIL_PORT),
+    host: env.EMAIL_HOST,
+    port: env.EMAIL_PORT,
     secure: false,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASSWORD,
-    },
+    auth: env.EMAIL_USER
+        ? {
+              user: env.EMAIL_USER,
+              pass: env.EMAIL_PASSWORD,
+          }
+        : undefined,
     tls: {
         rejectUnauthorized: false,
     },
@@ -19,7 +22,7 @@ export const sendEmail = async (
     html: string
 ) => {
     await transporter.sendMail({
-        from: process.env.EMAIL_FROM,
+        from: env.EMAIL_FROM,
         to,
         subject,
         html,

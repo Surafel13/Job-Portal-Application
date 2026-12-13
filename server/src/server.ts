@@ -24,11 +24,19 @@ const startServer = async (): Promise<void> => {
       console.log(`Server running on http://localhost:${env.PORT}`);
     });
 
-    const shutdown = async (): Promise<void> => {
+    const shutdown = async (signal: string): Promise<void> => {
+      console.log(`Received ${signal}. Shutting down gracefully...`);
+      const forceExit = setTimeout(() => {
+        console.error("Graceful shutdown timed out; forcing exit.");
+        process.exit(1);
+      }, 8000);
+      forceExit.unref();
+
       server.close(async () => {
         try {
           await disconnectRedis();
           await disconnectDatabase();
+          clearTimeout(forceExit);
           console.log("Server shutdown completed.");
           process.exit(0);
         } catch (error) {
@@ -36,10 +44,11 @@ const startServer = async (): Promise<void> => {
           process.exit(1);
         }
       });
+      server.closeIdleConnections?.();
     };
 
-    process.once("SIGTERM", shutdown);
-    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", () => void shutdown("SIGTERM"));
+    process.once("SIGINT", () => void shutdown("SIGINT"));
   } catch (error) {
     console.error("Failed to start server:", error);
     process.exit(1);

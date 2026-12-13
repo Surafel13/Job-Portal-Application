@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server Test & Build
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      PORT: "5000"
+      CLIENT_URL: http://localhost:8080
+      MONGO_USER: ci_user
+      MONGO_PASSWORD: ci_mongo_password_123
+      MONGO_DB: jobportal_test
+      REDIS_PASSWORD: ci_redis_password_123
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-chars-long-001
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-chars-long-002
+      GEMINI_API_KEY: ci-dummy-gemini-key
+      CLOUDINARY_CLOUD_NAME: ci-cloud
+      CLOUDINARY_API_KEY: ci-cloudinary-key
+      CLOUDINARY_API_SECRET: ci-cloudinary-secret
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+
+      - name: Install server dependencies
+        run: pnpm --dir server install --frozen-lockfile
+
+      - name: Run server tests
+        run: pnpm --dir server run test
+
+      - name: Build server TypeScript
+        run: pnpm --dir server run build
+
+  client:
+    name: Client Test & Build
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: /api/v1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install client dependencies
+        run: pnpm --dir client install --frozen-lockfile
+
+      - name: Run client env validation tests
+        run: node --test client/src/lib/env.test.ts
+
+      - name: Lint client (advisory)
+        continue-on-error: true
+        run: pnpm --dir client run lint
+
+      - name: Build client bundle
+        run: pnpm --dir client run build
+
+  docker:
+    name: Docker Compose & Image Build Check
+    runs-on: ubuntu-latest
+    needs: [server, client]
+    env:
+      MONGO_ROOT_USER: ci_root
+      MONGO_ROOT_PASSWORD: ci_root_password_123
+      MONGO_USER: ci_user
+      MONGO_PASSWORD: ci_mongo_password_123
+      MONGO_DB: jobportal
+      REDIS_PASSWORD: ci_redis_password_123
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-chars-long-001
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-chars-long-002
+      GEMINI_API_KEY: ci-dummy-gemini-key
+      CLOUDINARY_CLOUD_NAME: ci-cloud
+      CLOUDINARY_API_KEY: ci-cloudinary-key
+      CLOUDINARY_API_SECRET: ci-cloudinary-secret
+      CLIENT_URL: http://localhost:8080
+      VITE_API_URL: /api/v1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build server Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./server
+          target: runtime
+          push: false
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+      - name: Build client Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./client
+          target: runtime
+          push: false
+          build-args: |
+            VITE_API_URL=/api/v1
+          cache-from: type=gha,scope=client
+          cache-to: type=gha,mode=max,scope=client

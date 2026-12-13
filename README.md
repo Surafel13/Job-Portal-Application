@@ -302,46 +302,55 @@ Seeded jobs are inserted directly and are not embedded automatically. To use sem
 
 ## Running with Docker
 
-The repository contains a multi-stage `Dockerfile` for each service:
+The repository includes a production-oriented `docker-compose.yml` running four core services plus an on-demand `seed` profile:
 
-- **`server/Dockerfile`** — builds the TypeScript API and runs the compiled output as the non-root `node` user on port `5000`, with a health check against `/api/v1/health`.
-- **`client/Dockerfile`** — builds the SPA and serves it with `nginxinc/nginx-unprivileged` on port `8080`. `client/nginx.conf` proxies `/api/` and `/socket.io/` to **`http://server:5000`**, so the API container must be reachable under the hostname `server`.
+- **`mongodb`** (`mongo:7`) — self-hosted MongoDB with authentication enabled (`--auth`), initialized on first boot via `mongo/init-mongo.js` with a root admin (`MONGO_ROOT_USER`) and a least-privilege application user (`MONGO_USER` with `readWrite` on `MONGO_DB`). Persists data in `mongodb_data` and `mongodb_config` named volumes, isolated on an internal `backend` Docker network with no host ports exposed.
+- **`redis`** (`redis:7-alpine`) — AOF-enabled cache secured with `REDIS_PASSWORD` on the internal `backend` network.
+- **`server`** (`server/Dockerfile`) — compiles TypeScript and runs as non-root `node` on port `5000`, attached to both `frontend` and `backend` networks, with `/api/v1/health` verifying live MongoDB readiness.
+- **`client`** (`client/Dockerfile`) — serves the Vite SPA via `nginxinc/nginx-unprivileged` on port `8080`, proxying `/api/` and `/socket.io/` to `http://server:5000` over the `frontend` network.
 
-> A `docker-compose.yml` was not part of the files reviewed for this README. The commands below use only the Dockerfiles and `nginx.conf`; adapt them (or add a Compose file) for your environment.
-
-```bash
-# Shared network so Nginx can resolve the API container as "server"
-docker network create jobverse
-
-# Build images
-docker build -t jobverse-server ./server
-docker build -t jobverse-client ./client
-
-# Run the API (MongoDB and Redis must be reachable from inside the container)
-docker run -d --name server --network jobverse \
-  --env-file server/.env \
-  -p 5000:5000 \
-  jobverse-server
-
-# Run the web app
-docker run -d --name client --network jobverse \
-  -p 8080:8080 \
-  jobverse-client
-```
-
-Then open **http://localhost:8080**.
-
-Notes:
-
-- `DATABASE_URL` and `REDIS_URL` must point to hosts reachable from the container. `localhost` refers to the container itself, not your machine.
-- Set `CLIENT_URL` to the origin you use in the browser (for example `http://localhost:8080`).
-- The runtime server image contains only compiled code. To run the seed scripts in Docker, build the `build` stage (which includes `tsx` and the sources) and run the scripts from it:
+### Quick Start (Docker Compose)
 
 ```bash
-docker build --target build -t jobverse-server-seed ./server
-docker run --rm --network jobverse --env-file server/.env jobverse-server-seed pnpm run seed:category
-# repeat for seed:skills, seed:users, seed:jobs
+# 1. Configure root .env from the template and generate strong secrets
+cp .env.example .env
+# Populate MONGO_ROOT_PASSWORD, MONGO_PASSWORD, REDIS_PASSWORD,
+# JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, GEMINI_API_KEY, and CLOUDINARY_*
+
+# 2. Build and start MongoDB, Redis, API server, and Nginx client
+docker compose up -d --build
+
+# 3. Seed initial categories, skills, users, and jobs (one-off profile)
+docker compose --profile tools run --rm seed
 ```
+
+Open **http://localhost:8080** (or your configured `CLIENT_URL`).
+
+### Local Host Development against Containerized Databases
+
+To run `server` directly on your host (`pnpm --dir server dev`) while keeping MongoDB and Redis in Docker, use `docker-compose.dev.yml` to bind `27017` and `6379` to `127.0.0.1` only:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongodb redis
+```
+
+Then configure `server/.env` (see `server/.env.example`) with `127.0.0.1` connection strings.
+
+### Backups, Restore, and Migrating from MongoDB Atlas
+
+- **Backup:** `./scripts/backup-mongo.sh` writes a gzipped `mongodump` archive under `backups/`.
+- **Restore:** `./scripts/restore-mongo.sh backups/<archive>.gz --drop` restores into the `mongodb` container.
+- **Migrate from Atlas:**
+  ```bash
+  ATLAS_DATABASE_URL="mongodb+srv://<user>:<pass>@<cluster>/<db>" ./scripts/migrate-atlas-to-local.sh
+  ```
+
+### AWS Production Deployment Notes
+
+- **Security Groups:** Open only `80`/`443` (behind an AWS ALB or TLS-terminating Nginx) to the public; never expose `27017`, `6379`, or `5000`.
+- **Storage:** Mount Docker volumes (`/var/lib/docker/volumes`) on an encrypted EBS volume and schedule regular EBS snapshots alongside `./scripts/backup-mongo.sh` uploads to S3.
+- **Sizing:** Tune `MONGO_WIREDTIGER_CACHE_GB` (default `0.5`) and `MONGO_MEMORY_LIMIT` (default `1G`) in `.env` according to your EC2 instance RAM.
+- **CORS / Client Origin:** Set `CLIENT_URL` in `.env` to your public HTTPS domain (e.g. `https://jobs.example.com`).
 
 ---
 

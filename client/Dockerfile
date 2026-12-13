@@ -7,7 +7,10 @@ COPY package.json pnpm-lock.yaml ./
 RUN --mount=type=cache,id=pnpm-client,target=/pnpm/store \
     pnpm install --frozen-lockfile
 COPY . .
-# No VITE_API_URL: the app defaults to same-origin /api/v1 and nginx proxies it
+ARG VITE_API_URL=/api/v1
+ARG VITE_SOCKET_URL=
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_SOCKET_URL=${VITE_SOCKET_URL}
 RUN pnpm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime

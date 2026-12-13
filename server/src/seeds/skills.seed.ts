@@ -212,7 +212,7 @@ const seedSkills = async (): Promise<void> => {
     const mongoUri = env.DATABASE_URL;
 
     if (!mongoUri) {
-        throw new Error("MONGO_URI is not defined in environment/config");
+        throw new Error("DATABASE_URL is not defined in environment/config");
     }
 
     let connectedHere = false;

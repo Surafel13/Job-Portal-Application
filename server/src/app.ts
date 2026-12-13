@@ -2,7 +2,9 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
 import env from "./config/env.js";
+import { redisClient } from "./config/redis.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -29,9 +31,18 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 
 app.get("/api/v1/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Job Portal API is running"
+  const dbReady = mongoose.connection.readyState === 1;
+  const statusCode = dbReady ? 200 : 503;
+
+  res.status(statusCode).json({
+    success: dbReady,
+    message: dbReady
+      ? "Job Portal API is running"
+      : "Database connection unavailable",
+    services: {
+      database: dbReady ? "up" : "down",
+      redis: redisClient.isReady ? "up" : "down",
+    },
   });
 });
 

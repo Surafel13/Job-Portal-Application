@@ -1,10 +1,11 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import type { ApiResponse } from "../types/api";
+import { clientEnv } from "./env";
 
 const TOKEN_KEY = "jobverse.accessToken";
 const REFRESH_KEY = "jobverse.refreshToken";
 
-export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? "/api/v1";
+export const API_BASE_URL: string = clientEnv.VITE_API_URL;
 
 export function getAccessToken() {
   return localStorage.getItem(TOKEN_KEY);

@@ -1,15 +1,16 @@
 import { io, type Socket } from "socket.io-client";
 import { getAccessToken } from "./api";
+import { clientEnv } from "./env";
 
 let socketInstance: Socket | null = null;
 
 function resolveSocketUrl(): string {
-  if (import.meta.env.VITE_SOCKET_URL) {
-    return import.meta.env.VITE_SOCKET_URL as string;
+  if (clientEnv.VITE_SOCKET_URL) {
+    return clientEnv.VITE_SOCKET_URL;
   }
-  if (import.meta.env.VITE_API_URL) {
+  if (clientEnv.VITE_API_URL.startsWith("http")) {
     try {
-      return new URL(import.meta.env.VITE_API_URL, window.location.origin).origin;
+      return new URL(clientEnv.VITE_API_URL, window.location.origin).origin;
     } catch {
       return window.location.origin;
     }

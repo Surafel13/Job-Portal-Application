@@ -1,0 +1,13 @@
+# Optional local development override to expose database ports on loopback ONLY.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongodb redis
+# Never use this override in production on AWS.
+
+services:
+  mongodb:
+    ports:
+      - "127.0.0.1:27017:27017"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"

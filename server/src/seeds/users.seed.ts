@@ -15,12 +15,17 @@ import type {
  *  Configuration
  * ────────────────────────────────────────────────────────────────────────── */
 
-const DEFAULT_PASSWORD = process.env.SEED_USER_PASSWORD ?? "Password123!";
+const DEFAULT_PASSWORD = process.env.SEED_USER_PASSWORD?.trim() ?? "";
+if (DEFAULT_PASSWORD.length < 8) {
+  throw new Error(
+    "SEED_USER_PASSWORD must be set in root .env (at least 8 characters) before running users seed.",
+  );
+}
 const ADMIN_EMAIL = (
-  process.env.SEED_ADMIN_EMAIL ?? "admin@example.com"
-).toLowerCase().trim();
+  process.env.SEED_ADMIN_EMAIL?.trim() || "admin@example.com"
+).toLowerCase();
 const ADMIN_PASSWORD =
-  process.env.SEED_ADMIN_PASSWORD ?? DEFAULT_PASSWORD;
+  process.env.SEED_ADMIN_PASSWORD?.trim() || DEFAULT_PASSWORD;
 
 const STRICT_CATEGORY_CHECK = process.env.SEED_STRICT_CATEGORIES !== "false";
 
@@ -693,7 +698,7 @@ const enrichWorkerProfile = async (
 const seedUsers = async (): Promise<void> => {
   const mongoUri = env.DATABASE_URL;
   if (!mongoUri) {
-    throw new Error("MONGO_URI is not defined in environment/config");
+    throw new Error("DATABASE_URL is not defined in environment/config");
   }
 
   let connectedHere = false;
@@ -773,7 +778,7 @@ const seedUsers = async (): Promise<void> => {
     console.log(`Failed:           ${failures.length}`);
     console.log(`Strict category:  ${STRICT_CATEGORY_CHECK}`);
     console.log(
-      `Default password: ${DEFAULT_PASSWORD} (override with SEED_USER_PASSWORD)`,
+      "Default password: [configured via SEED_USER_PASSWORD]",
     );
     if (!process.env.SEED_ADMIN_PASSWORD && env.NODE_ENV === "production") {
       console.warn(
