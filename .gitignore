@@ -3,3 +3,4 @@
 !.env.example
 commands.json
 backups/
+secrets.yaml
