@@ -12,7 +12,7 @@ import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
 import { EmployerApplicantsPage } from "./pages/employer/EmployerApplicantsPage";
 import { ApplicationDetailPage } from "./pages/employer/ApplicationDetailPage";
 import { EmployerDashboard } from "./pages/employer/EmployerDashboard";
-import {WorkerOverviewPage} from "./pages/employer/WorkerOverviewPage";
+import { WorkerOverviewPage } from "./pages/employer/WorkerOverviewPage";
 import { NotFoundPage, ServerErrorPage } from "./pages/ErrorPages";
 import { JobDetailsPage } from "./pages/JobDetailsPage";
 import { JobsPage } from "./pages/JobsPage";
@@ -28,6 +28,10 @@ import { WorkerDashboard } from "./pages/worker/WorkerDashboard";
 import { WorkerProfilePage } from "./pages/worker/WorkerProfilePage";
 import { AdminReportsPage } from "./pages/admin/AdminReportsPage";
 import { EditJobPage, PostJobPage } from "./pages/employer/PostJobPage";
+import { SuperAdminEmployersPage } from "./pages/super-admin/SuperAdminEmployersPage";
+import { CategoriesPage } from "./pages/super-admin/CategoriesPage";
+import { AuditLogsPage } from "./pages/super-admin/AuditLogsPage";
+import { SystemSettingsPage } from "./pages/super-admin/SystemSettingsPage";
 
 export default function App() {
   return (
@@ -98,24 +102,19 @@ export default function App() {
             element={<UserRoleManagementPage />}
           />
           <Route
+            path="/super-admin/employers"
+            element={<SuperAdminEmployersPage />}
+          />
+          <Route
             path="/super-admin/jobs"
             element={<InProgressPage pageKey="jobs" />}
           />
-          <Route
-            path="/super-admin/categories"
-            element={<InProgressPage pageKey="categories" />}
-          />
-          <Route
-            path="/super-admin/reports"
-            element={<InProgressPage pageKey="reports" />}
-          />
-          <Route
-            path="/super-admin/audit-logs"
-            element={<InProgressPage pageKey="audit-logs" />}
-          />
+          <Route path="/super-admin/categories" element={<CategoriesPage />} />
+          <Route path="/super-admin/reports" element={<AdminReportsPage />} />
+          <Route path="/super-admin/audit-logs" element={<AuditLogsPage />} />
           <Route
             path="/super-admin/settings"
-            element={<InProgressPage pageKey="settings" />}
+            element={<SystemSettingsPage />}
           />
         </Route>
       </Route>

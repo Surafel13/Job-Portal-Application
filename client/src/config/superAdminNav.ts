@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  Building2,
   Flag,
   LayoutDashboard,
   ScrollText,
@@ -18,7 +19,7 @@ export interface SuperAdminNavItem {
   ready: boolean;
   description: string;
   planned: string[];
-  /** Honest note about what the current backend does / doesn't offer */
+  /** Note shown on placeholder pages about what the backend offers */
   backend: string;
 }
 
@@ -29,18 +30,27 @@ export const superAdminNav: SuperAdminNavItem[] = [
     label: "Overview",
     icon: LayoutDashboard,
     ready: true,
-    description: "Platform analytics at a glance.",
+    description: "Live platform analytics and items that need attention.",
     planned: [],
     backend: "",
   },
-  { key: "moderation", to: "/admin/moderation", label: "AI Moderation", icon: Flag, ready: true, description: "Review AI-flagged jobs.", planned: [], backend: "" },
   {
     key: "users",
     to: "/super-admin/users",
     label: "Users & Roles",
     icon: UserCog,
     ready: true,
-    description: "Manage workers, employers, admins and permissions.",
+    description: "Manage accounts, admins, access status and permissions.",
+    planned: [],
+    backend: "",
+  },
+  {
+    key: "employers",
+    to: "/super-admin/employers",
+    label: "Employers",
+    icon: Building2,
+    ready: true,
+    description: "Verify, suspend or remove employer organizations.",
     planned: [],
     backend: "",
   },
@@ -57,64 +67,46 @@ export const superAdminNav: SuperAdminNavItem[] = [
       "Filter by status, employer and category",
     ],
     backend:
-      "Publish / reject / close exist at PATCH /admin/jobs/:id/*, but only for the admin role. GET /jobs/status is shadowed by GET /jobs/:id, so jobs can't be listed by status yet.",
+      "Publish / reject / close exist at PATCH /admin/jobs/:id/* and now accept super admins. GET /jobs/status is shadowed by GET /jobs/:id, so jobs can't be listed by status yet.",
   },
   {
     key: "categories",
     to: "/super-admin/categories",
     label: "Categories",
     icon: Tags,
-    ready: false,
-    description: "Organize the job categories used across the platform.",
-    planned: [
-      "Create, rename and deactivate categories",
-      "Job counts per category",
-      "Slug validation and duplicate detection",
-    ],
-    backend:
-      "Full CRUD is available at /categories. Those routes currently have no authentication middleware.",
+    ready: true,
+    description: "Create, edit, deactivate and remove job categories.",
+    planned: [],
+    backend: "",
   },
   {
     key: "reports",
     to: "/super-admin/reports",
     label: "Reports",
     icon: Flag,
-    ready: false,
-    description: "Handle reports raised against users, employers and jobs.",
-    planned: [
-      "Report queue by status",
-      "Start review, resolve or reject with a decision note",
-      "Report counts per resource",
-    ],
-    backend: "Endpoints exist at /report, restricted to the admin role.",
+    ready: true,
+    description: "Review, resolve and dismiss reports from users.",
+    planned: [],
+    backend: "",
   },
   {
     key: "audit-logs",
     to: "/super-admin/audit-logs",
     label: "Audit Logs",
     icon: ScrollText,
-    ready: false,
+    ready: true,
     description: "Track every administrative action on the platform.",
-    planned: [
-      "Searchable timeline of admin actions",
-      "Filter by admin, action and resource",
-      "Export for compliance",
-    ],
-    backend:
-      "No audit-log model or routes yet. IAdminAction exists only as a TypeScript interface.",
+    planned: [],
+    backend: "",
   },
   {
     key: "settings",
     to: "/super-admin/settings",
     label: "System Settings",
     icon: Settings,
-    ready: false,
-    description: "Configure platform-wide behavior and feature flags.",
-    planned: [
-      "Platform information and support contacts",
-      "Registration, verification and approval toggles",
-      "Maintenance mode",
-    ],
-    backend: "No settings model or endpoints yet.",
+    ready: true,
+    description: "Maintenance mode, registrations and feature switches.",
+    planned: [],
+    backend: "",
   },
 ];

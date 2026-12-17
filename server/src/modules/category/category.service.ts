@@ -1,6 +1,8 @@
 import { ApiError } from "../../utils/ApiError.js";
 import { getPagination } from "../../utils/pagination.js";
 import { cached, CacheNS, CacheTTL } from "../../utils/cache.js";
+import JobModel from "../job/job.model.js";
+import WorkerModel from "../worker/worker.model.js";
 import type { ICategory } from "./category.interface.js";
 import { CategoryRepository } from "./category.repository.js";
 
@@ -53,19 +55,22 @@ export class CategoryService {
     return category;
   }
 
+  /** Public list: only active categories, so deactivating one hides it from forms. */
   async getAll(page?: number, limit?: number) {
     const { value } = await cached(
       {
         namespace: CacheNS.categories,
-        key: `list:${page ?? 1}:${limit ?? "d"}`,
+        key: `list:active:${page ?? 1}:${limit ?? "d"}`,
         ttl: CacheTTL.catalog,
       },
       async () => {
-        const totalItems = await this.categoryRepository.count();
+        const filter = { isActive: true };
+        const totalItems = await this.categoryRepository.count(filter);
         const pagination = getPagination({ page, limit }, totalItems);
         const categories = await this.categoryRepository.findAll(
           pagination.skip,
           pagination.limit,
+          filter,
         );
         return { categories, pagination };
       },
@@ -106,6 +111,18 @@ export class CategoryService {
   }
 
   async delete(id: string): Promise<ICategory> {
+    const [jobs, workers] = await Promise.all([
+      JobModel.countDocuments({ categoryId: id }).exec(),
+      WorkerModel.countDocuments({ categoryIds: id }).exec(),
+    ]);
+
+    if (jobs > 0 || workers > 0) {
+      throw new ApiError(
+        409,
+        `This category is in use by ${jobs} job(s) and ${workers} worker profile(s). Deactivate it instead of deleting.`,
+      );
+    }
+
     const category = await this.categoryRepository.deleteById(id);
 
     if (!category) {

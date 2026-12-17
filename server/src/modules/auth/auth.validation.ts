@@ -46,7 +46,7 @@ export const registerSchema = z
       .max(150, "Company name must not exceed 150 characters.")
       .optional(),
 
-    role: z.enum(["worker", "employer"]),
+    role: z.enum(["worker", "employer", "superAdmin"]),
   })
   .refine((data) => data.role !== "employer" || Boolean(data.companyName), {
     message: "Company name is required for employer registration.",

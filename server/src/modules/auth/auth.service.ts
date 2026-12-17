@@ -15,10 +15,10 @@ import type {
   AuthTokens,
   AuthResponse,
   SanitizedUser,
-} from "./auth.interface.js"; 
+} from "./auth.interface.js";
 import WorkerRepository from "../worker/worker.repository.js";
 import EmployerRepository from "../employer/employer.repository.js";
-
+import { getSettings } from "../systemSetting/systemSetting.service.js";
 import { sendEmail } from "../../utils/email.js";
 import UserRepository from "../user/user.repository.js";
 import {
@@ -100,6 +100,13 @@ export class AuthService {
   }
 
   async register(data: RegisterDto): Promise<AuthResponse> {
+    const settings = await getSettings();
+    if (settings.maintenanceMode)
+      throw new ApiError(503, settings.maintenanceMessage);
+    if (data.role === "worker" && !settings.workerRegistrationOpen)
+      throw new ApiError(403, "Worker registration is currently closed.");
+    if (data.role === "employer" && !settings.employerRegistrationOpen)
+      throw new ApiError(403, "Employer registration is currently closed.");
     const email = data.email.toLowerCase().trim();
 
     if (data.role === "employer" && data.companyName) {
@@ -170,11 +177,17 @@ export class AuthService {
       throw new ApiError(403, "Your account is not active.");
     }
 
+    const { maintenanceMode, maintenanceMessage } = await getSettings();
+    if (maintenanceMode && user.role !== "superAdmin")
+      throw new ApiError(503, maintenanceMessage);
+
     if (!user._id) {
       throw new ApiError(500, "User ID is missing.");
     }
 
     const tokens = this.generateTokens(user);
+
+    await this.userRepository.updateById(user._id, { lastLogin: new Date() });
 
     const hashedRefreshToken = await hashPassword(tokens.refreshToken);
 

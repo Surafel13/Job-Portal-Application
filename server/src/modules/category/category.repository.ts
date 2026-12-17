@@ -22,16 +22,20 @@ export class CategoryRepository {
     return await Category.findOne({ slug }).lean<ICategory>();
   }
 
-  async findAll(skip: number, limit: number): Promise<ICategory[]> {
-    return await Category.find()
+  async findAll(
+    skip: number,
+    limit: number,
+    filter: Partial<Pick<ICategory, "isActive">> = {},
+  ): Promise<ICategory[]> {
+    return await Category.find(filter)
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .lean<ICategory[]>();
   }
 
-  async count(): Promise<number> {
-    return await Category.countDocuments();
+  async count(filter: Partial<Pick<ICategory, "isActive">> = {}): Promise<number> {
+    return await Category.countDocuments(filter);
   }
 
   async existsById(categoryId: Types.ObjectId): Promise<boolean> {

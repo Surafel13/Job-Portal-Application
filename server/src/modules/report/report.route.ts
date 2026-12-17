@@ -2,6 +2,7 @@ import { Router } from "express";
 import reportController from "./report.controller.js";
 import authMiddleware from "../../middlewares/auth.middleware.js";
 import authorizeRoles from "../../middlewares/role.middleware.js";
+import { audit } from "../../middlewares/audit.middleware.js";
 import {
   validateBody,
   validateParams,
@@ -75,6 +76,7 @@ router.patch(
   "/:reportId/review",
   authorizeRoles(...moderators),
   validateParams(reportIdParamSchema),
+  audit({ action: "report.review", resourceType: "report", resourceIdParam: "reportId", summary: "Started reviewing a report" }),
   reportController.startReview,
 );
 
@@ -83,6 +85,13 @@ router.patch(
   authorizeRoles(...moderators),
   validateParams(reportIdParamSchema),
   validateBody(reviewReportSchema),
+  audit({
+    action: "report.resolve",
+    resourceType: "report",
+    resourceIdParam: "reportId",
+    summary: "Resolved a report",
+    metadata: (req) => ({ decision: req.body?.adminDecision }),
+  }),
   reportController.resolveReport,
 );
 
@@ -91,6 +100,13 @@ router.patch(
   authorizeRoles(...moderators),
   validateParams(reportIdParamSchema),
   validateBody(reviewReportSchema),
+  audit({
+    action: "report.dismiss",
+    resourceType: "report",
+    resourceIdParam: "reportId",
+    summary: "Dismissed a report",
+    metadata: (req) => ({ decision: req.body?.adminDecision }),
+  }),
   reportController.rejectReport,
 );
 
@@ -99,6 +115,7 @@ router.delete(
   "/:reportId",
   authorizeRoles("superAdmin"),
   validateParams(reportIdParamSchema),
+  audit({ action: "report.delete", resourceType: "report", resourceIdParam: "reportId", summary: "Deleted a report" }),
   reportController.deleteReport,
 );
 

@@ -24,6 +24,8 @@ import type { UserRole } from "../../types/models";
 import { SupportLauncher } from "../support/SupportLauncher";
 import { Avatar } from "../ui/Avatar";
 import { Logo } from "./Logo";
+import { Toaster } from "../ui/Toaster";
+import { MaintenanceBanner } from "./MaintenanceBanner";
 
 interface NavItem {
   to: string;
@@ -195,6 +197,7 @@ export function DashboardLayout() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <MaintenanceBanner />
         {/* Top Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-line/80 bg-white/85 px-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.03)] backdrop-blur-xl sm:px-6 lg:px-8">
           {/* Mobile Brand Logo */}
@@ -300,6 +303,7 @@ export function DashboardLayout() {
       </div>
 
       <SupportLauncher />
+      <Toaster />
     </div>
   );
 }
