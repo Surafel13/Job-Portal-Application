@@ -36,20 +36,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup server dependencies
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: server/pnpm-lock.yaml
-
-      - name: Install server dependencies
-        run: pnpm --dir server install --frozen-lockfile
+          working-directory: server
 
       - name: Run server tests
         run: pnpm --dir server run test
@@ -66,26 +56,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup client dependencies
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
-
-      - name: Install client dependencies
-        run: pnpm --dir client install --frozen-lockfile
+          working-directory: client
 
       - name: Run client env validation tests
         run: node --test client/src/lib/env.test.ts
 
-      - name: Lint client (advisory)
-        continue-on-error: true
+      - name: Lint client
         run: pnpm --dir client run lint
 
       - name: Build client bundle

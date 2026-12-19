@@ -1,0 +1,34 @@
+name: Setup Node.js and pnpm
+description: Installs pnpm, Node.js 22 with pnpm cache, and frozen-lockfile dependencies
+
+inputs:
+  working-directory:
+    description: Package directory (e.g. server or client)
+    required: true
+  node-version:
+    description: Node.js version
+    required: false
+    default: "22"
+  pnpm-version:
+    description: pnpm version
+    required: false
+    default: "10"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm --dir "${{ inputs.working-directory }}" install --frozen-lockfile

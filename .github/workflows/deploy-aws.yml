@@ -31,16 +31,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS credentials & log in to ECR
+        id: login-ecr
+        uses: ./.github/actions/aws-ecr-auth
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
-
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+          login-ecr: "true"
 
       - name: Set image tags
         id: meta
@@ -120,8 +118,8 @@ jobs:
           scp -i ~/.ssh/deploy_key -P "$EC2_SSH_PORT" \
             mongo/init-mongo.js "${EC2_USER}@${EC2_HOST}:${DEPLOY_PATH}/mongo/init-mongo.js"
 
-      - name: Configure AWS credentials for ECR login
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS credentials
+        uses: ./.github/actions/aws-ecr-auth
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -165,6 +163,7 @@ jobs:
           EMAIL_FROM: ${{ secrets.EMAIL_FROM || '' }}
         run: |
           TMP_ENV="$(mktemp)"
+          trap 'rm -f "$TMP_ENV"' EXIT
           chmod 600 "$TMP_ENV"
           printf '%s\n' \
             "NODE_ENV=${NODE_ENV}" \
@@ -196,16 +195,45 @@ jobs:
             "SERVER_IMAGE=${SERVER_IMAGE}" \
             "CLIENT_IMAGE=${CLIENT_IMAGE}" > "$TMP_ENV"
 
+          ssh -i ~/.ssh/deploy_key -p "$EC2_SSH_PORT" "${EC2_USER}@${EC2_HOST}" \
+            "if [ -f '${DEPLOY_PATH}/.env' ]; then cp '${DEPLOY_PATH}/.env' '${DEPLOY_PATH}/.env.bak' && chmod 600 '${DEPLOY_PATH}/.env.bak'; fi"
+
           scp -i ~/.ssh/deploy_key -P "$EC2_SSH_PORT" \
             "$TMP_ENV" "${EC2_USER}@${EC2_HOST}:${DEPLOY_PATH}/.env"
-          rm -f "$TMP_ENV"
 
           aws ecr get-login-password --region "$AWS_REGION" | \
             ssh -i ~/.ssh/deploy_key -p "$EC2_SSH_PORT" "${EC2_USER}@${EC2_HOST}" \
               "docker login --username AWS --password-stdin '${ECR_REGISTRY}'"
 
           ssh -i ~/.ssh/deploy_key -p "$EC2_SSH_PORT" "${EC2_USER}@${EC2_HOST}" \
-            "set -euo pipefail; chmod 600 '${DEPLOY_PATH}/.env'; cd '${DEPLOY_PATH}'; docker compose pull server client; docker compose up -d --remove-orphans; docker compose ps; docker image prune -f"
+            DEPLOY_PATH="$DEPLOY_PATH" WEB_PORT="$WEB_PORT" 'bash -s' <<'EOF'
+set -euo pipefail
+cd "$DEPLOY_PATH"
+chmod 600 .env
+
+rollback() {
+  echo "::error::Deployment or health check failed. Rolling back..."
+  docker compose ps || true
+  docker compose logs --tail=50 server client || true
+  if [ -f .env.bak ]; then
+    cp .env.bak .env
+    chmod 600 .env
+    docker compose up -d --remove-orphans --wait --wait-timeout 120 || true
+  fi
+  exit 1
+}
+
+trap rollback ERR
+
+docker compose pull server client
+docker compose up -d --remove-orphans --wait --wait-timeout 120
+
+curl -fsS http://127.0.0.1:5000/api/v1/health >/dev/null
+curl -fsS "http://127.0.0.1:${WEB_PORT}/healthz" >/dev/null
+
+docker compose ps
+docker image prune -f
+EOF
 
       - name: Clean up SSH key
         if: always()

@@ -25,6 +25,55 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
+
+interface ModerationIssue {
+  category: string;
+  severity?: string;
+  message?: string;
+  evidence?: string;
+}
+
+interface ModerationAuditEntry {
+  action?: string;
+  note?: string;
+  createdAt?: string;
+  actorName?: string;
+}
+
+interface ModerationStat {
+  _id: { status?: string; riskLevel?: string };
+  count: number;
+}
+
+interface ModerationItem {
+  _id: string;
+  title?: string;
+  companyName?: string;
+  companyId?: { name?: string; verificationStatus?: string };
+  status?: string;
+  riskLevel?: string;
+  createdAt?: string;
+  ai?: {
+    issues?: ModerationIssue[];
+    summary?: string;
+    score?: number;
+    riskLevel?: string;
+    riskScore?: number;
+  };
+  audit?: ModerationAuditEntry[];
+  [key: string]: unknown;
+}
+
+interface ModerationListResponse {
+  stats?: ModerationStat[];
+  items?: ModerationItem[];
+  totalPages?: number;
+}
+
+interface ModerationDetailResponse {
+  record?: ModerationItem;
+  history?: ModerationItem[];
+}
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Input, Select, Textarea } from "../../components/ui/Input";
@@ -76,7 +125,7 @@ export function ModerationPage() {
     queryKey: ["moderation", params],
     refetchInterval: 15000,
     queryFn: () =>
-      request<any>("get", "/moderation", { params }).then((r) => r.data),
+      request<ModerationListResponse>("get", "/moderation", { params }).then((r) => r.data),
   });
 
   if (list.isLoading) {
@@ -100,10 +149,10 @@ export function ModerationPage() {
   const items = list.data?.items ?? [];
   const totalPages = Math.max(1, list.data?.totalPages ?? 1);
 
-  const count = (test: (k: any) => boolean) =>
+  const count = (test: (k: ModerationStat["_id"]) => boolean) =>
     stats
-      .filter((s: any) => test(s._id))
-      .reduce((n: number, s: any) => n + s.count, 0);
+      .filter((s) => test(s._id))
+      .reduce((n: number, s) => n + s.count, 0);
 
   const options = (values: string[]) =>
     values.map((v) => (
@@ -310,11 +359,11 @@ export function ModerationPage() {
           </div>
         ) : (
           <div className="divide-y divide-line/80">
-            {items.map((m: any) => {
+            {items.map((m) => {
               const expanded = id === m._id;
               const riskLevel = m.ai?.riskLevel as string | undefined;
               const riskScore = m.ai?.riskScore;
-              const issues: any[] = m.ai?.issues ?? [];
+              const issues = m.ai?.issues ?? [];
 
               return (
                 <div
@@ -362,7 +411,7 @@ export function ModerationPage() {
                             <span>·</span>
                             <span className="font-semibold text-rose-700">
                               {issues
-                                .map((i: any) => titleCase(i.category))
+                                .map((i) => titleCase(i.category))
                                 .join(", ")}
                             </span>
                           </>
@@ -442,7 +491,7 @@ function Detail({ id }: { id: string }) {
 
   const q = useQuery({
     queryKey: ["moderation", id],
-    queryFn: () => request<any>("get", `/moderation/${id}`).then((r) => r.data),
+    queryFn: () => request<ModerationDetailResponse>("get", `/moderation/${id}`).then((r) => r.data),
   });
 
   const act = useMutation({
@@ -476,8 +525,8 @@ function Detail({ id }: { id: string }) {
 
   const { record: r, history } = q.data;
   const open = ["pending_review", "analysis_failed"].includes(r.status);
-  const auditEntries = (history ?? []).flatMap((h: any) => h.audit ?? []);
-  const issues: any[] = r.ai?.issues ?? [];
+  const auditEntries = (history ?? []).flatMap((h) => h.audit ?? []);
+  const issues = r.ai?.issues ?? [];
 
   return (
     <div className="space-y-5 border-t border-line/80 pt-5 text-sm">
@@ -547,7 +596,7 @@ function Detail({ id }: { id: string }) {
 
             {issues.length > 0 ? (
               <ul className="list-disc space-y-1 pl-5 text-xs text-ink/90">
-                {issues.map((i: any, n: number) => (
+                {issues.map((i, n: number) => (
                   <li key={n}>
                     <span className="font-bold text-rose-700">
                       {titleCase(i.category)}:
@@ -573,7 +622,7 @@ function Detail({ id }: { id: string }) {
             <History className="h-3.5 w-3.5 text-brand-700" />
             Audit History
           </p>
-          {auditEntries.map((a: any, n: number) => (
+          {auditEntries.map((a, n: number) => (
             <p key={n} className="text-muted">
               <span className="font-semibold text-ink">
                 {titleCase(a.action)}
