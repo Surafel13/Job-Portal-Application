@@ -336,6 +336,33 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongodb red
 
 Then configure `server/.env` (see `server/.env.example`) with `127.0.0.1` connection strings.
 
+### MongoDB Shell & Inspection
+
+MongoDB is kept on the internal `backend` Docker network without exposing port `27017` publicly. Open `mongosh` inside the running container using:
+
+```bash
+./scripts/mongo-shell.sh
+# or
+npm --prefix server run mongo:shell
+```
+
+Inside `mongosh`, authenticate manually and inspect the database:
+
+```javascript
+// Authenticate as the app user (or `use admin` for root)
+use jobportal
+db.auth("<MONGO_USER>", "<MONGO_PASSWORD>")
+
+// List databases and collections
+show dbs
+show collections
+
+// Inspect documents and count records
+db.users.find().limit(5).pretty()
+db.users.countDocuments()
+db.jobs.countDocuments()
+```
+
 ### Backups, Restore, and Migrating from MongoDB Atlas
 
 - **Backup:** `./scripts/backup-mongo.sh` writes a gzipped `mongodump` archive under `backups/`.

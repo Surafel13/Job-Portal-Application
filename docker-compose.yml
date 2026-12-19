@@ -10,8 +10,6 @@ x-server-env: &server-env
   NODE_ENV: production
   PORT: 5000
   DATABASE_URL: ${DATABASE_URL:-mongodb://${MONGO_USER:?set MONGO_USER}:${MONGO_PASSWORD:?set MONGO_PASSWORD}@mongodb:27017/${MONGO_DB:-jobportal}?authSource=${MONGO_DB:-jobportal}}
-  MONGO_MAX_POOL_SIZE: ${MONGO_MAX_POOL_SIZE:-20}
-  MONGO_MIN_POOL_SIZE: ${MONGO_MIN_POOL_SIZE:-2}
   REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379}
   CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET}
@@ -38,7 +36,7 @@ networks:
 
 services:
   mongodb:
-    image: mongo:${MONGO_VERSION:-7}
+    image: mongo:7
     restart: unless-stopped
     command:
       [
@@ -46,7 +44,7 @@ services:
         "--auth",
         "--bind_ip_all",
         "--wiredTigerCacheSizeGB",
-        "${MONGO_WIREDTIGER_CACHE_GB:-0.5}",
+        "0.5",
       ]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER}
@@ -74,7 +72,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${MONGO_MEMORY_LIMIT:-1G}
+          memory: 1G
 
   redis:
     image: redis:7-alpine
