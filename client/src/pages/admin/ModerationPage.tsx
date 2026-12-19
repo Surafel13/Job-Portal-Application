@@ -31,6 +31,7 @@ interface ModerationIssue {
   severity?: string;
   message?: string;
   evidence?: string;
+  detail?: string;
 }
 
 interface ModerationAuditEntry {
@@ -38,10 +39,13 @@ interface ModerationAuditEntry {
   note?: string;
   createdAt?: string;
   actorName?: string;
+  adminId?: { fullName?: string };
+  at?: string;
+  reason?: string;
 }
 
 interface ModerationStat {
-  _id: { status?: string; riskLevel?: string };
+  _id: { status?: string; risk?: string };
   count: number;
 }
 
@@ -50,7 +54,14 @@ interface ModerationItem {
   title?: string;
   companyName?: string;
   companyId?: { name?: string; verificationStatus?: string };
-  status?: string;
+  jobId?: {
+    location?: string;
+    description?: string;
+    requirements?: string[];
+    responsibilities?: string[];
+    salary?: { minimum?: number; maximum?: number; currency?: string };
+  };
+  status: string;
   riskLevel?: string;
   createdAt?: string;
   ai?: {
@@ -59,6 +70,8 @@ interface ModerationItem {
     score?: number;
     riskLevel?: string;
     riskScore?: number;
+    recommendedAction?: string;
+    explanation?: string;
   };
   audit?: ModerationAuditEntry[];
   [key: string]: unknown;
@@ -71,8 +84,8 @@ interface ModerationListResponse {
 }
 
 interface ModerationDetailResponse {
-  record?: ModerationItem;
-  history?: ModerationItem[];
+  record: ModerationItem;
+  history: ModerationItem[];
 }
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -523,6 +536,14 @@ function Detail({ id }: { id: string }) {
     );
   }
 
+  if (!q.data) {
+    return (
+      <div className="border-t border-line/80 py-8">
+        <Spinner label="Loading moderation analysis..." />
+      </div>
+    );
+  }
+
   const { record: r, history } = q.data;
   const open = ["pending_review", "analysis_failed"].includes(r.status);
   const auditEntries = (history ?? []).flatMap((h) => h.audit ?? []);
@@ -625,10 +646,11 @@ function Detail({ id }: { id: string }) {
           {auditEntries.map((a, n: number) => (
             <p key={n} className="text-muted">
               <span className="font-semibold text-ink">
-                {titleCase(a.action)}
+                {titleCase(a.action ?? "action")}
               </span>{" "}
               by {a.adminId?.fullName ?? "System"},{" "}
-              {new Date(a.at).toLocaleString()}. {a.reason}
+              {a.at ? new Date(a.at).toLocaleString() : "unknown time"}.
+              {" "}{a.reason}
             </p>
           ))}
         </div>
