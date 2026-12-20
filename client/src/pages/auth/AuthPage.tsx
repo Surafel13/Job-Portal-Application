@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 import { Logo } from "../../components/layout/Logo";
@@ -113,7 +113,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
     },
   });
 
-  const role = registerForm.watch("role");
+  const role = useWatch({ control: registerForm.control, name: "role" });
 
   const handleTabChange = (nextTab: "login" | "register") => {
     setTab(nextTab);

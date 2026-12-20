@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { motion } from "motion/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -241,7 +241,8 @@ function CategoryFormModal({
     },
   });
 
-  const name = form.watch("name");
+  const name = useWatch({ control: form.control, name: "name" });
+  const isActive = useWatch({ control: form.control, name: "isActive" });
   const slugTouched = form.formState.dirtyFields.slug;
   useEffect(() => {
     if (!isEdit && !slugTouched) form.setValue("slug", slugify(name));
@@ -302,7 +303,7 @@ function CategoryFormModal({
             <p className="text-xs text-muted">Inactive categories are hidden from job and profile forms.</p>
           </div>
           <Switch
-            checked={form.watch("isActive")}
+            checked={isActive}
             label="Active"
             onChange={(v) => form.setValue("isActive", v, { shouldDirty: true })}
           />

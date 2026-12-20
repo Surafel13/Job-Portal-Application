@@ -42,7 +42,7 @@ export function AdminUsersPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.usersByRole(role) }),
   });
 
-  const allUsers = usersQuery.data ?? [];
+  const allUsers = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
 
   const filteredUsers = useMemo(() => {
     if (!searchQuery.trim()) return allUsers;

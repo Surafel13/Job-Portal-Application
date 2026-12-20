@@ -192,7 +192,7 @@ export function ModerationPage() {
     },
     {
       label: "High risk",
-      value: count((k) => k.riskLevel === "high"),
+      value: count((k) => k.risk === "high"),
       icon: ShieldAlert,
       accentColor: "text-rose-600",
       iconBg: "bg-rose-50 ring-rose-100",
