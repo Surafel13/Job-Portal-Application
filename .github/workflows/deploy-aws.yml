@@ -207,33 +207,33 @@ jobs:
 
           ssh -i ~/.ssh/deploy_key -p "$EC2_SSH_PORT" "${EC2_USER}@${EC2_HOST}" \
             DEPLOY_PATH="$DEPLOY_PATH" WEB_PORT="$WEB_PORT" 'bash -s' <<'EOF'
-set -euo pipefail
-cd "$DEPLOY_PATH"
-chmod 600 .env
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          chmod 600 .env
 
-rollback() {
-  echo "::error::Deployment or health check failed. Rolling back..."
-  docker compose ps || true
-  docker compose logs --tail=50 server client || true
-  if [ -f .env.bak ]; then
-    cp .env.bak .env
-    chmod 600 .env
-    docker compose up -d --remove-orphans --wait --wait-timeout 120 || true
-  fi
-  exit 1
-}
+          rollback() {
+            echo "::error::Deployment or health check failed. Rolling back..."
+            docker compose ps || true
+            docker compose logs --tail=50 server client || true
+            if [ -f .env.bak ]; then
+              cp .env.bak .env
+              chmod 600 .env
+              docker compose up -d --remove-orphans --wait --wait-timeout 120 || true
+            fi
+            exit 1
+          }
 
-trap rollback ERR
+          trap rollback ERR
 
-docker compose pull server client
-docker compose up -d --remove-orphans --wait --wait-timeout 120
+          docker compose pull server client
+          docker compose up -d --remove-orphans --wait --wait-timeout 120
 
-curl -fsS http://127.0.0.1:5000/api/v1/health >/dev/null
-curl -fsS "http://127.0.0.1:${WEB_PORT}/healthz" >/dev/null
+          curl -fsS http://127.0.0.1:5000/api/v1/health >/dev/null
+          curl -fsS "http://127.0.0.1:${WEB_PORT}/healthz" >/dev/null
 
-docker compose ps
-docker image prune -f
-EOF
+          docker compose ps
+          docker image prune -f
+          EOF
 
       - name: Clean up SSH key
         if: always()

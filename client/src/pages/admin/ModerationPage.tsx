@@ -192,7 +192,7 @@ export function ModerationPage() {
     },
     {
       label: "High risk",
-      value: count((k) => k.risk === "high"),
+      value: count((k) => k.riskLevel === "high"),
       icon: ShieldAlert,
       accentColor: "text-rose-600",
       iconBg: "bg-rose-50 ring-rose-100",
@@ -395,8 +395,8 @@ export function ModerationPage() {
                           {m.title}
                         </p>
 
-                        <Badge tone={statusBadgeTone[m.status] ?? "slate"}>
-                          {titleCase(m.status)}
+                        <Badge tone={statusBadgeTone[m.status ?? "Unknown"] ?? "slate"}>
+                          {titleCase(m.status ?? "Unknown")}
                         </Badge>
 
                         <span
